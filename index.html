@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172554">
+  <title>Rangaipur Fatematuz Zohra Girls Education Society — Three-Term Result System 2026</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- ==================== LOGIN SCREEN ==================== -->
+<div id="loginScreen" class="login-screen">
+  <div class="login-card">
+    <img class="login-logo" src="https://drive.google.com/thumbnail?id=1ytKJFi8EoqkQdm1Qm8ODOBEAr726CkgH&sz=w256" alt="School Logo">
+    <h1>RANGAIPUR FATEMATUZ ZOHRA GIRLS EDUCATION SOCIETY</h1>
+    <div class="login-sub">Three-Term Examination &amp; Result Management System — 2026</div>
+    <form class="login-form" onsubmit="handleLogin(event)">
+      <label for="loginUsername">Username</label>
+      <input id="loginUsername" type="text" placeholder="e.g. admin বা teacher_bengali" required autocomplete="username">
+      <label for="loginPassword">Password</label>
+      <input id="loginPassword" type="password" placeholder="আপনার Password দিন" required autocomplete="current-password">
+      <button id="loginSubmitBtn" type="submit" class="primary" style="width:100%;margin-top:16px">🔐 Login করুন</button>
+      <div id="loginMessage"></div>
+    </form>
+    <div class="login-note">
+      <strong>অ্যাক্সেস নিয়ম:</strong> Admin সবকিছু পরিচালনা করতে পারবেন। Subject Teacher-রা শুধু নিজের নির্ধারিত বিষয়ের Marks Entry করতে পারবেন এবং রেজাল্ট ও র‍্যাঙ্ক লিস্ট দেখতে পারবেন।
+    </div>
+  </div>
+</div>
+
+<!-- ==================== MAIN APPLICATION ==================== -->
+<div id="appShell" class="app hidden">
+  <aside id="sidebar" class="sidebar">
+    <div class="brand">
+      <img id="schoolLogo" class="school-logo" src="https://drive.google.com/thumbnail?id=1ytKJFi8EoqkQdm1Qm8ODOBEAr726CkgH&sz=w256" alt="School Logo">
+      <span id="schoolName">RANGAIPUR FATEMATUZ ZOHRA GIRLS EDUCATION SOCIETY</span>
+      <small id="examName">Second Term Examination, 2026</small>
+    </div>
+
+    <!-- 4-Term Switcher -->
+    <div class="term-switcher">
+      <button class="term-btn" data-term="T1" onclick="switchTerm('T1')">1st Term</button>
+      <button class="term-btn active" data-term="T2" onclick="switchTerm('T2')">2nd Term</button>
+      <button class="term-btn" data-term="T3" onclick="switchTerm('T3')">3rd Term</button>
+      <button class="term-btn annual-btn" data-term="ANNUAL" onclick="switchTerm('ANNUAL')">Final / Annual</button>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-section-label">Examination</div>
+      <button class="nav-button active" data-page="dashboard" onclick="openPage('dashboard', this)">🏠 Dashboard</button>
+      <button class="nav-button" id="navMarksEntry" data-page="marksEntry" onclick="openPage('marksEntry', this)">📝 Marks Entry</button>
+      <button class="nav-button" data-page="masterResult" onclick="openPage('masterResult', this)">📊 Master Result</button>
+      <button class="nav-button" data-page="rankPage" onclick="openPage('rankPage', this)">🏆 Rank List</button>
+      <button class="nav-button admin-only" data-page="marksheet" onclick="openPage('marksheet', this)">📄 Marksheet &amp; PDF</button>
+
+      <div class="nav-section-label admin-only">Administration</div>
+      <button class="nav-button admin-only" data-page="studentsPage" onclick="openPage('studentsPage', this)">👨‍🎓 Students</button>
+      <button class="nav-button admin-only" data-page="subjectsPage" onclick="openPage('subjectsPage', this)">📚 Subjects</button>
+      <button class="nav-button admin-only" data-page="usersPage" onclick="openPage('usersPage', this)">🔐 Users &amp; Access</button>
+    </nav>
+
+    <div class="sidebar-user">
+      <div class="user-badge">
+        <strong id="loggedUserName">—</strong>
+        <small id="loggedUserRole">—</small>
+      </div>
+      <button class="logout-btn" onclick="handleLogout()">Logout</button>
+    </div>
+  </aside>
+
+  <div id="overlay" class="overlay" onclick="closeSidebar()"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="menu-button" onclick="toggleSidebar()">☰</button>
+        <div id="pageTitle" class="page-title">Dashboard</div>
+      </div>
+      <div id="activeTermBadge" class="term-pill">Second Term (Full Marks: 300)</div>
+    </header>
+
+    <!-- 1. DASHBOARD -->
+    <section id="dashboard" class="page active">
+      <div class="card">
+        <div class="card-title" id="dashTitle">Result Dashboard</div>
+        <div id="dashCards" class="grid cards"><div class="loading">Loading dashboard...</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Class-wise Performance</div>
+        <div id="classStats"><div class="loading">Loading...</div></div>
+      </div>
+    </section>
+
+    <!-- 2. MARKS ENTRY (T1, T2, T3) -->
+    <section id="marksEntry" class="page">
+      <div class="card">
+        <div class="card-title" id="marksEntryTitle">Marks Entry</div>
+        <div id="teacherScopeNotice" class="info-banner hidden"></div>
+        <div class="grid three">
+          <div>
+            <label>Class</label>
+            <select id="classSelect" onchange="classChanged()"><option value="">-- Select Class --</option></select>
+          </div>
+          <div>
+            <label>Subject</label>
+            <select id="subjectSelect" onchange="subjectChanged()"><option value="">-- Select Subject --</option></select>
+          </div>
+          <div>
+            <label>Teacher Name</label>
+            <input id="teacherInput" type="text" placeholder="Teacher Name">
+          </div>
+        </div>
+        <div id="marksFullInfo" class="muted" style="margin-top:10px"></div>
+        <div id="students"><p class="message">প্রথমে Class এবং Subject নির্বাচন করুন।</p></div>
+        <button id="submitButton" class="primary" style="width:100%;margin-top:15px" onclick="submitMarks()" disabled>Save Marks</button>
+        <div id="message"></div>
+      </div>
+    </section>
+
+    <!-- 3. MASTER RESULT (T1, T2, T3, ANNUAL) -->
+    <section id="masterResult" class="page">
+      <div class="card">
+        <div class="card-title" id="masterResultTitle">Master Result</div>
+        <div class="toolbar">
+          <select id="resultClassFilter" onchange="loadMasterResult()"><option value="">All Classes</option></select>
+          <input id="resultSearch" placeholder="Search Student ID, Name or Roll..." oninput="filterMasterResult()">
+          <button class="secondary" onclick="loadMasterResult()">Refresh</button>
+        </div>
+        <div id="masterResultArea"><div class="loading">Loading Master Result...</div></div>
+        <div id="studentDetail" class="detail">
+          <div class="detail-head">
+            <span id="detailHeader">Student Details</span>
+            <button class="close" onclick="document.getElementById('studentDetail').classList.remove('show')">×</button>
+          </div>
+          <div id="detailBody" style="padding:14px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. RANK LIST (T1, T2, T3, ANNUAL) -->
+    <section id="rankPage" class="page">
+      <div class="card">
+        <div class="card-title" id="rankPageTitle">Class Rank List</div>
+        <p class="muted">সব Rank List শুধুমাত্র ৬টি Core Subject-এর নম্বরের ভিত্তিতে তৈরি হয়। Optional Subject র‍্যাঙ্কে যোগ হয় না।</p>
+        <div class="toolbar">
+          <select id="rankClass" onchange="loadRankList()"><option value="">-- Select Class --</option></select>
+          <div></div>
+          <button class="secondary" onclick="loadRankList()">Refresh</button>
+        </div>
+        <div id="rankArea"><p class="message">র‍্যাঙ্ক লিস্ট দেখতে প্রথমে Class নির্বাচন করুন।</p></div>
+        <div class="admin-only" style="margin-top:16px;padding-top:14px;border-top:1px solid #e5e7eb">
+          <div class="grid two">
+            <div><label>Result Publish Date <span class="required">*</span></label><input id="rankPublishDate" type="date" required></div>
+            <div style="display:flex;align-items:flex-end"><button class="primary" style="width:100%" onclick="generateRankPDF()">🖨️ Download Rank List PDF</button></div>
+          </div>
+          <div id="rankPdfMessage"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. MARKSHEET & PDF CENTER (ADMIN ONLY) -->
+    <section id="marksheet" class="page">
+      <div class="card marksheet-hero">
+        <div class="marksheet-hero-logo"><img src="https://drive.google.com/thumbnail?id=1ytKJFi8EoqkQdm1Qm8ODOBEAr726CkgH&sz=w256" alt="School Logo"></div>
+        <div>
+          <div class="eyebrow">ACADEMIC RESULT</div>
+          <div class="card-title" id="marksheetCenterTitle" style="margin-bottom:4px">Marksheet &amp; PDF Center</div>
+          <p class="muted" style="margin:0">একক ছাত্রছাত্রীর A4 Marksheet অথবা সম্পূর্ণ ক্লাসের Bulk PDF (১০ জন করে ব্যাচে ১টি ZIP) ডাউনলোড করুন।</p>
+        </div>
+      </div>
+      <div class="grid two">
+        <div class="card">
+          <div class="card-title">Single Student Marksheet</div>
+          <label>Result Publish Date <span class="required">*</span></label>
+          <input id="singlePublishDate" type="date" required>
+          <label>Student ID</label>
+          <input id="marksheetStudentId" placeholder="যেমন: C7-001">
+          <div class="actions">
+            <button class="primary" style="flex:1" onclick="openMarksheet()">1. Generate Marksheet</button>
+            <button class="success-btn" style="flex:1" onclick="generatePDF()">2. Download Student PDF</button>
+          </div>
+          <div id="marksheetMessage"></div>
+          <div id="pdfMessage"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Complete Class Bulk PDF (ZIP)</div>
+          <label>Result Publish Date <span class="required">*</span></label>
+          <input id="bulkPublishDate" type="date" required>
+          <label>Class</label>
+          <select id="bulkMarksheetClass"><option value="">-- Select Class --</option></select>
+          <div class="bulk-note">
+            ✓ প্রতিটি ছাত্রছাত্রীর জন্য আলাদা A4 পেজ<br>
+            ✓ Annual-এ ৩টি টার্মের নম্বর ও যোগফল একসাথে দেখাবে<br>
+            ✓ Optional Subject আলাদা ঘরে দেখাবে (Total/Rank-এর বাইরে)<br>
+            ✓ ১০ জন করে ব্যাচে ১টি ZIP ফাইল
+          </div>
+          <button class="primary" style="width:100%;margin-top:14px" onclick="generateClassPDF()">Download Complete Class ZIP</button>
+          <div id="bulkPdfMessage"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. STUDENTS MANAGEMENT (SHARED, ADMIN ONLY) -->
+    <section id="studentsPage" class="page">
+      <div class="card">
+        <div class="card-title">Student Management (Shared Across All Terms)</div>
+        <div class="toolbar">
+          <select id="studentClassFilter" onchange="renderStudentList()"><option value="">All Classes</option></select>
+          <input id="studentSearch" placeholder="Search ID, Name or Roll..." oninput="renderStudentList()">
+          <button class="primary" onclick="openAddStudent()">＋ Add Student</button>
+        </div>
+        <div id="studentList"><div class="loading">Loading students...</div></div>
+      </div>
+    </section>
+
+    <!-- 7. SUBJECTS MANAGEMENT (SHARED, ADMIN ONLY) -->
+    <section id="subjectsPage" class="page">
+      <div class="card">
+        <div class="card-title">Subject Management (Core &amp; Optional)</div>
+        <div class="toolbar">
+          <select id="subjectClassFilter" onchange="renderSubjectList()"><option value="">All Classes</option></select>
+          <input id="subjectSearch" placeholder="Search subject..." oninput="renderSubjectList()">
+          <button class="primary" onclick="openAddSubject()">＋ Add Subject</button>
+        </div>
+        <div id="subjectList"><div class="loading">Loading subjects...</div></div>
+      </div>
+    </section>
+
+    <!-- 8. USERS & ACCESS + SYSTEM SETUP (ADMIN ONLY) -->
+    <section id="usersPage" class="page">
+      <div class="card">
+        <div class="card-title">🔐 Users &amp; Subject Access Control (1 Admin + 6 Subject Teachers)</div>
+        <p class="muted">প্রতিটি Subject Teacher শুধুমাত্র তাঁর নির্ধারিত সাবজেক্টের Marks Entry করতে পারবেন। এখান থেকে যেকোনো সময় Password এবং Subject Permission পরিবর্তন করা যাবে।</p>
+        <div id="usersList"><div class="loading">Loading users...</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">⚙️ Database Setup &amp; 2nd Term Data Migration</div>
+        <p class="muted">নতুন Google Sheet-এ প্রয়োজনীয় সব Tab তৈরি ও পুরোনো Second Term ডেটা ডুপ্লিকেট ছাড়াই Import করতে নিচের বাটন ব্যবহার করুন।</p>
+        <div class="actions">
+          <button class="primary" onclick="runSystemInit()">1. Initialize Database &amp; Migrate 2nd Term</button>
+          <button class="secondary" onclick="runRebuildAll()">2. Rebuild All Term &amp; Annual Results</button>
+        </div>
+        <div id="systemToolsMessage"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ==================== MODALS ==================== -->
+
+<!-- Add Student Modal -->
+<div id="addStudentModal" class="modal"><div class="modal-box">
+  <div class="modal-head"><span>Add New Student</span><button class="close" onclick="closeModal('addStudentModal')">×</button></div>
+  <div class="grid two">
+    <div><label>Student ID *</label><input id="addId" placeholder="e.g. C7-005"></div>
+    <div><label>Roll No *</label><input id="addRoll" type="number" min="1"></div>
+    <div><label>Student Name *</label><input id="addName" placeholder="Student Full Name"></div>
+    <div><label>Class *</label><select id="addClass"></select></div>
+  </div>
+  <div class="actions"><button class="primary" onclick="saveNewStudent()">Save Student</button></div>
+  <div id="addStudentMessage"></div>
+</div></div>
+
+<!-- Edit Student Modal -->
+<div id="studentModal" class="modal"><div class="modal-box">
+  <div class="modal-head"><span>Edit Student</span><button class="close" onclick="closeModal('studentModal')">×</button></div>
+  <div class="grid two">
+    <div><label>Student ID</label><input id="editId" readonly></div>
+    <div><label>Roll No *</label><input id="editRoll" type="number" min="1"></div>
+    <div><label>Student Name *</label><input id="editName"></div>
+    <div><label>Class *</label><select id="editClass"></select></div>
+  </div>
+  <div class="actions"><button class="primary" onclick="saveStudent()">Update Student</button></div>
+  <div id="studentEditMessage"></div>
+</div></div>
+
+<!-- Edit Student Marks Modal (Admin Only) -->
+<div id="marksModal" class="modal"><div class="modal-box">
+  <div class="modal-head"><span id="marksModalTitle">Edit Student Marks</span><button class="close" onclick="closeModal('marksModal')">×</button></div>
+  <div id="marksEditBody"></div>
+  <div class="actions"><button class="primary" onclick="saveStudentMarks()">Save Marks</button></div>
+  <div id="marksEditMessage"></div>
+</div></div>
+
+<!-- Add / Edit Subject Modal -->
+<div id="subjectModal" class="modal"><div class="modal-box">
+  <div class="modal-head"><span id="subjectModalTitle">Edit Subject</span><button class="close" onclick="closeModal('subjectModal')">×</button></div>
+  <input id="subjectRow" type="hidden">
+  <div class="grid two">
+    <div><label>Class *</label><select id="subClass"></select></div>
+    <div><label>Subject Name *</label><input id="subName" placeholder="e.g. Bengali"></div>
+    <div><label>Subject Type *</label><select id="subType"><option value="Core">Core (Counted in Total &amp; Rank)</option><option value="Optional">Optional (Marksheet Only)</option></select></div>
+    <div><label>Subject Access Group *</label>
+      <select id="subGroup">
+        <option value="GRP1">Group 1 — Bengali</option>
+        <option value="GRP2">Group 2 — English</option>
+        <option value="GRP3">Group 3 — Arabic / Islamic</option>
+        <option value="GRP4">Group 4 — Math</option>
+        <option value="GRP5">Group 5 — EVS / GK / Colour / Rhymes</option>
+        <option value="GRP6">Group 6 — Dua / Urdu / Diniyat / Hadith</option>
+      </select>
+    </div>
+    <div><label>1st Term Full Marks</label><input id="subT1" type="number" value="50"></div>
+    <div><label>2nd Term Full Marks</label><input id="subT2" type="number" value="50"></div>
+    <div><label>3rd Term Full Marks</label><input id="subT3" type="number" value="100"></div>
+    <div><label>Display Order</label><input id="subOrder" type="number" value="1"></div>
+  </div>
+  <div class="actions"><button class="primary" onclick="saveSubject()">Save Subject</button></div>
+  <div id="subjectEditMessage"></div>
+</div></div>
+
+<!-- Edit User Modal (Admin Only) -->
+<div id="userModal" class="modal"><div class="modal-box">
+  <div class="modal-head"><span id="userModalTitle">Edit User Access</span><button class="close" onclick="closeModal('userModal')">×</button></div>
+  <input id="uUsername" type="hidden">
+  <div class="grid two">
+    <div><label>Display Name</label><input id="uDisplayName"></div>
+    <div><label>New Password (বদলাতে না চাইলে ফাঁকা রাখুন)</label><input id="uPassword" type="password" placeholder="নতুন Password"></div>
+    <div id="uGroupWrap">
+      <label>Assigned Subject Group</label>
+      <select id="uGroup">
+        <option value="GRP1">Group 1 — Bengali</option>
+        <option value="GRP2">Group 2 — English</option>
+        <option value="GRP3">Group 3 — Arabic / Islamic</option>
+        <option value="GRP4">Group 4 — Math</option>
+        <option value="GRP5">Group 5 — EVS / GK / Colour / Rhymes</option>
+        <option value="GRP6">Group 6 — Dua / Urdu / Diniyat / Hadith</option>
+      </select>
+    </div>
+    <div id="uActiveWrap">
+      <label>Account Status</label>
+      <select id="uActive"><option value="YES">Active</option><option value="NO">Inactive</option></select>
+    </div>
+  </div>
+  <div id="uCustomWrap">
+    <label>Custom Subject Override (ঐচ্ছিক — কমা দিয়ে লিখুন, যেমন: LKG:Bengali, 1:Bengali; ফাঁকা রাখলে Group অনুযায়ী কাজ করবে)</label>
+    <input id="uCustomSubjects" placeholder="ফাঁকা রাখলে ওপরের Group-এর সব সাবজেক্ট অ্যাসাইন হবে">
+  </div>
+  <div class="actions"><button class="primary" onclick="saveUserAccess()">Save Changes</button></div>
+  <div id="userEditMessage"></div>
+</div></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

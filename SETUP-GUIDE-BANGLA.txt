@@ -1,0 +1,80 @@
+====================================================================
+RANGAIPUR FATEMATUZ ZOHRA GIRLS EDUCATION SOCIETY
+THREE-TERM RESULT MANAGEMENT SYSTEM 2026 — বাংলা সেটআপ গাইড
+====================================================================
+
+গুরুত্বপূর্ণ নিরাপত্তা বার্তা:
+- পুরোনো Second Term Google Sheet, পুরোনো Apps Script বা পুরোনো Netlify
+  ওয়েবসাইটে কোনো হাত দেবেন না। সেগুলো আগের মতোই চালু থাকবে।
+- এই সম্পূর্ণ নতুন সিস্টেমটি আপনার নতুন Google অ্যাকাউন্টের কপি করা
+  Google Sheet এবং নতুন Netlify সাইটে সেটআপ করবেন।
+
+--------------------------------------------------------------------
+ধাপ ১: Google Apps Script সেটআপ ও Deploy (নতুন Google Sheet-এ)
+--------------------------------------------------------------------
+১. আপনার নতুন Google অ্যাকাউন্টে কপি করা "Banat Examination Software"
+   Google Sheet-টি খুলুন।
+২. ওপরের মেনু থেকে ক্লিক করুন: Extensions -> Apps Script
+৩. Apps Script এডিটরে আগে থেকে কোনো কোড থাকলে তা সম্পূর্ণ মুছে ফেলুন
+   (Ctrl+A -> Delete)।
+৪. এই প্যাকেজের ভেতর থাকা "Code.gs" ফাইলটি খুলুন, পুরো কোডটি Copy করে
+   Apps Script এডিটরে Paste করুন এবং Save (Ctrl+S) করুন।
+৫. এখন প্রথমবার Database Setup ও পুরোনো 2nd Term ডেটা Import করুন:
+   - Apps Script-এর ওপরে ফাংশন লিস্ট থেকে "initializeThreeTermSystem"
+     সিলেক্ট করে Run বাটনে ক্লিক করুন।
+   - Google অনুমতি (Authorization) চাইলে: Review permissions ->
+     আপনার Google অ্যাকাউন্ট -> Advanced -> Go to (unsafe) -> Allow।
+   - রান শেষ হলেই স্বয়ংক্রিয়ভাবে সব নতুন Tab, ৭টি লগইন অ্যাকাউন্ট এবং
+     পুরোনো Second Term-এর ডেটা নিরাপদে তৈরি ও Import হয়ে যাবে।
+   *(অথবা Google Sheet রিফ্রেশ করে ওপরের "🏫 Result System 2026" মেনু
+   থেকেও "1. Initialize Database & Migrate 2nd Term Data" চালাতে পারবেন।)*
+৬. এবার Web App হিসেবে Deploy করুন:
+   - ওপরে ডানদিকে Deploy -> New deployment ক্লিক করুন।
+   - Select type (গিয়ার আইকন) -> Web app সিলেক্ট করুন।
+   - Execute as: Me
+   - Who has access: Anyone
+   - Deploy বাটনে ক্লিক করুন।
+   - শেষে যে Web app URL (https://script.google.com/macros/s/.../exec)
+     পাবেন, সেটি Copy করে রাখুন।
+
+--------------------------------------------------------------------
+ধাপ ২: Netlify Proxy-তে নতুন Apps Script URL বসানো
+--------------------------------------------------------------------
+পদ্ধতি A (সবচেয়ে সহজ — Netlify-তে Environment Variable দিয়ে):
+১. আপনার নতুন Netlify সাইটে এই ZIP ফাইলটি Upload/Deploy করুন।
+২. Netlify Dashboard -> Site configuration -> Environment variables-এ যান।
+৩. Add a variable ক্লিক করে যুক্ত করুন:
+   - Key: APPS_SCRIPT_URL
+   - Value: ধাপ ১-এ পাওয়া আপনার নতুন Apps Script Web App URL
+৪. Deploys -> Trigger deploy -> Clear cache and deploy site ক্লিক করুন।
+
+অথবা পদ্ধতি B (ফাইলের ভেতর URL বসিয়ে Upload):
+১. এই প্যাকেজের "netlify/functions/api.js" ফাইলটি Notepad-এ খুলুন।
+২. "PASTE_YOUR_NEW_APPS_SCRIPT_WEB_APP_URL_HERE" অংশটুকু মুছে আপনার
+   নতুন Apps Script Web App URL বসান এবং Save করুন।
+৩. তারপর ফোল্ডারটি (অথবা নতুন ZIP) Netlify-তে Deploy করুন।
+
+--------------------------------------------------------------------
+ধাপ ৩: ডিফল্ট ৭টি লগইন অ্যাকাউন্ট (প্রথমবার লগইন করে Password বদলে নিন)
+--------------------------------------------------------------------
+১. Admin (সম্পূর্ণ অ্যাক্সেস):
+   Username: admin              | Password: Admin@2026
+
+২. ৬ জন Subject Group Teacher (শুধু নিজের বিষয়ের Marks Entry + Read-Only Result):
+   - Bengali Teacher:
+     Username: teacher_bengali  | Password: Ben@2026
+   - English Teacher:
+     Username: teacher_english  | Password: Eng@2026
+   - Arabic & Islamic Teacher:
+     Username: teacher_arabic   | Password: Arb@2026
+   - Math Teacher:
+     Username: teacher_math     | Password: Math@2026
+   - EVS / GK / Colour / Rhymes Teacher:
+     Username: teacher_evsgk    | Password: Evs@2026
+   - Dua / Urdu / Diniyat / Hadith Teacher:
+     Username: teacher_duaurdu  | Password: Dua@2026
+
+লগইন করার পর Admin হিসেবে "🔐 Users & Access" মেনুতে গিয়ে যেকোনো সময়
+যেকোনো ইউজারের Password এবং কোন টিচার কোন কোন সাবজেক্টের মার্কস দিতে
+পারবেন তা পরিবর্তন করতে পারবেন।
+====================================================================
