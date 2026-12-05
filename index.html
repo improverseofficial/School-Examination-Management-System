@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#172554">
   <title>Rangaipur Fatematuz Zohra Girls Education Society — Three-Term Result System 2026</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
 
@@ -31,7 +34,7 @@
 
 <!-- ==================== MAIN APPLICATION ==================== -->
 <div id="appShell" class="app hidden">
-  <aside id="sidebar" class="sidebar">
+  <aside id="sidebar" class="sidebar no-print">
     <div class="brand">
       <img id="schoolLogo" class="school-logo" src="https://drive.google.com/thumbnail?id=1ytKJFi8EoqkQdm1Qm8ODOBEAr726CkgH&sz=w256" alt="School Logo">
       <span id="schoolName">RANGAIPUR FATEMATUZ ZOHRA GIRLS EDUCATION SOCIETY</span>
@@ -69,10 +72,10 @@
     </div>
   </aside>
 
-  <div id="overlay" class="overlay" onclick="closeSidebar()"></div>
+  <div id="overlay" class="overlay no-print" onclick="closeSidebar()"></div>
 
   <main class="main">
-    <header class="topbar">
+    <header class="topbar no-print">
       <div class="topbar-left">
         <button class="menu-button" onclick="toggleSidebar()">☰</button>
         <div id="pageTitle" class="page-title">Dashboard</div>
@@ -159,44 +162,109 @@
       </div>
     </section>
 
-    <!-- 5. MARKSHEET & PDF CENTER (ADMIN ONLY) -->
+    <!-- 5. MARKSHEET & PDF STUDIO (ADMIN ONLY, BROWSER-SIDE 0% SERVER LOAD) -->
     <section id="marksheet" class="page">
-      <div class="card marksheet-hero">
-        <div class="marksheet-hero-logo"><img src="https://drive.google.com/thumbnail?id=1ytKJFi8EoqkQdm1Qm8ODOBEAr726CkgH&sz=w256" alt="School Logo"></div>
-        <div>
-          <div class="eyebrow">ACADEMIC RESULT</div>
-          <div class="card-title" id="marksheetCenterTitle" style="margin-bottom:4px">Marksheet &amp; PDF Center</div>
-          <p class="muted" style="margin:0">একক ছাত্রছাত্রীর A4 Marksheet অথবা সম্পূর্ণ ক্লাসের Bulk PDF (১০ জন করে ব্যাচে ১টি ZIP) ডাউনলোড করুন।</p>
+      <div class="card no-print">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div>
+            <div class="eyebrow">BROWSER-SIDE A4 STUDIO (0% SERVER LOAD)</div>
+            <div class="card-title" id="marksheetCenterTitle" style="margin:2px 0 0">Marksheet &amp; PDF Studio</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="secondary" onclick="msToggleDesigner()">🎨 Customize Design &amp; Logo</button>
+            <button class="secondary" onclick="msCopyJSON()">📋 Copy Class JSON</button>
+          </div>
+        </div>
+
+        <div class="grid three">
+          <div>
+            <label>Select Class (পুরো ক্লাসের জন্য)</label>
+            <select id="msClassSelect" onchange="document.getElementById('msSingleId').value=''"><option value="">-- Select Class --</option></select>
+          </div>
+          <div>
+            <label>OR Single Student ID (একজনের জন্য)</label>
+            <input id="msSingleId" placeholder="যেমন: C7-001 (ফাঁকা রাখলে পুরো ক্লাস)">
+          </div>
+          <div>
+            <label>Result Publish Date <span class="required">*</span></label>
+            <input id="msPublishDate" type="date" required>
+          </div>
+        </div>
+
+        <div class="actions" style="align-items:center">
+          <button class="primary" onclick="msLoadMarksheets()">⚡ Load Marksheets</button>
+          <button id="msPrintBtn" class="success-btn" onclick="msPrintAll()" disabled>🖨️ Print / Save A4 PDF (Sharpest)</button>
+          <button id="msDownloadBtn" class="primary" style="background:#0f766e" onclick="msDownloadDirectPDF()" disabled>📥 Download A4 PDF</button>
+        </div>
+        <div id="msStatusMsg"></div>
+
+        <!-- Collapsible Customization Studio Panel -->
+        <div id="msDesignerPanel" class="ms-designer hidden">
+          <div class="divider"></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <strong>🎨 Marksheet Customization Studio (সব ছাত্রের পেজে একসাথে কাজ করবে)</strong>
+            <button class="secondary btn-sm" onclick="msResetConfig()">Reset Default</button>
+          </div>
+
+          <div class="grid three">
+            <div>
+              <label>Upload School Logo (Header + Watermark)</label>
+              <input type="file" accept="image/*" onchange="msHandleLogoUpload(event)">
+            </div>
+            <div>
+              <label>Border Style</label>
+              <select id="msBorderStyle" onchange="msUpdateCfg('borderStyle', this.value)">
+                <option value="stripe">Classic Red-Green Stripe (Admit Card Style)</option>
+                <option value="navy">Royal Navy Double Border</option>
+                <option value="emerald">Emerald &amp; Gold Border</option>
+                <option value="classic">Classic Black Double Border</option>
+              </select>
+            </div>
+            <div>
+              <label>Title Color</label>
+              <input id="msTitleColor" type="color" value="#1d4ed8" style="height:40px;padding:4px" onchange="msUpdateCfg('titleColor', this.value)">
+            </div>
+          </div>
+
+          <div class="grid two" style="margin-top:8px">
+            <div><label>School Name</label><input id="msCfgName" oninput="msUpdateCfg('schoolName', this.value)"></div>
+            <div><label>Address Line</label><input id="msCfgAddress" oninput="msUpdateCfg('address', this.value)"></div>
+            <div><label>DISE Code &amp; Registration No.</label><input id="msCfgDise" oninput="msUpdateCfg('diseReg', this.value)"></div>
+            <div><label>Mobile Line</label><input id="msCfgMobile" oninput="msUpdateCfg('mobile', this.value)"></div>
+            <div><label>Left Signature Label</label><input id="msCfgLeftSig" oninput="msUpdateCfg('leftSig', this.value)"></div>
+            <div><label>Right Signature Label</label><input id="msCfgRightSig" oninput="msUpdateCfg('rightSig', this.value)"></div>
+          </div>
+
+          <div class="grid three" style="margin-top:8px">
+            <div>
+              <label>Watermark Opacity: <span id="msWmVal">12%</span></label>
+              <input id="msWmOpacity" type="range" min="0" max="25" step="1" value="12" oninput="msUpdateCfg('wmOpacity', Number(this.value))">
+            </div>
+            <div>
+              <label>School Name Size: <span id="msSchoolFontVal">28px</span></label>
+              <input id="msSchoolFont" type="range" min="18" max="36" step="1" value="28" oninput="msUpdateCfg('schoolFont', Number(this.value))">
+            </div>
+            <div>
+              <label>Table Font Size: <span id="msTableFontVal">13px</span></label>
+              <input id="msTableFont" type="range" min="10" max="16" step="0.5" value="13" oninput="msUpdateCfg('tableFont', Number(this.value))">
+            </div>
+          </div>
+
+          <div class="actions" style="margin-top:10px">
+            <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+              <input id="msShowQR" type="checkbox" checked style="width:auto" onchange="msUpdateCfg('showQR', this.checked)"> প্রতি মার্কশিটে Verification QR Code দেখান
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:6px;margin:0 0 0 14px;cursor:pointer">
+              <input id="msShowScale" type="checkbox" checked style="width:auto" onchange="msUpdateCfg('showScale', this.checked)"> Grading Scale টেবিল দেখান
+            </label>
+          </div>
         </div>
       </div>
-      <div class="grid two">
-        <div class="card">
-          <div class="card-title">Single Student Marksheet</div>
-          <label>Result Publish Date <span class="required">*</span></label>
-          <input id="singlePublishDate" type="date" required>
-          <label>Student ID</label>
-          <input id="marksheetStudentId" placeholder="যেমন: C7-001">
-          <div class="actions">
-            <button class="primary" style="flex:1" onclick="openMarksheet()">1. Generate Marksheet</button>
-            <button class="success-btn" style="flex:1" onclick="generatePDF()">2. Download Student PDF</button>
-          </div>
-          <div id="marksheetMessage"></div>
-          <div id="pdfMessage"></div>
-        </div>
-        <div class="card">
-          <div class="card-title">Complete Class Bulk PDF (ZIP)</div>
-          <label>Result Publish Date <span class="required">*</span></label>
-          <input id="bulkPublishDate" type="date" required>
-          <label>Class</label>
-          <select id="bulkMarksheetClass"><option value="">-- Select Class --</option></select>
-          <div class="bulk-note">
-            ✓ প্রতিটি ছাত্রছাত্রীর জন্য আলাদা A4 পেজ<br>
-            ✓ Annual-এ ৩টি টার্মের নম্বর ও যোগফল একসাথে দেখাবে<br>
-            ✓ Optional Subject আলাদা ঘরে দেখাবে (Total/Rank-এর বাইরে)<br>
-            ✓ ১০ জন করে ব্যাচে ১টি ZIP ফাইল
-          </div>
-          <button class="primary" style="width:100%;margin-top:14px" onclick="generateClassPDF()">Download Complete Class ZIP</button>
-          <div id="bulkPdfMessage"></div>
+
+      <!-- Live A4 Preview & Print Container -->
+      <div id="msPreviewContainer" class="ms-preview-bg">
+        <div id="msPreviewWrap" class="ms-preview-wrap">
+          <p class="message no-print">Class বা Student ID নির্বাচন করে <strong>⚡ Load Marksheets</strong> বাটনে ক্লিক করুন — এখানেই লাইভ A4 মার্কশিট দেখা যাবে।</p>
         </div>
       </div>
     </section>
@@ -301,9 +369,9 @@
         <option value="GRP6">Group 6 — Dua / Urdu / Diniyat / Hadith</option>
       </select>
     </div>
-    <div><label>1st Term Full Marks</label><input id="subT1" type="number" value="50"></div>
-    <div><label>2nd Term Full Marks</label><input id="subT2" type="number" value="50"></div>
-    <div><label>3rd Term Full Marks</label><input id="subT3" type="number" value="100"></div>
+    <div><label>1st Term Full Marks (না থাকলে 0 বা ফাঁকা)</label><input id="subT1" type="number" min="0" placeholder="0 বা 50"></div>
+    <div><label>2nd Term Full Marks (না থাকলে 0 বা ফাঁকা)</label><input id="subT2" type="number" min="0" placeholder="0 বা 50"></div>
+    <div><label>3rd Term Full Marks (না থাকলে 0 বা ফাঁকা)</label><input id="subT3" type="number" min="0" placeholder="0 বা 100"></div>
     <div><label>Display Order</label><input id="subOrder" type="number" value="1"></div>
   </div>
   <div class="actions"><button class="primary" onclick="saveSubject()">Save Subject</button></div>

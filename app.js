@@ -232,7 +232,9 @@ function refreshCurrentPage() {
     else document.getElementById("rankArea").innerHTML = '<p class="message">র‍্যাঙ্ক লিস্ট দেখতে প্রথমে Class নির্বাচন করুন।</p>';
   }
   else if (currentPage === "marksheet") {
-    document.getElementById("marksheetCenterTitle").textContent = TERM_META[currentTerm].short + " — Marksheet & PDF Center";
+    document.getElementById("marksheetCenterTitle").textContent = TERM_META[currentTerm].short + " — Marksheet & PDF Studio";
+    msSyncDesignerInputs();
+    if (msLoadedStudents.length) msLoadMarksheets();
   }
   else if (currentPage === "studentsPage") loadStudentList();
   else if (currentPage === "subjectsPage") loadSubjectList();
@@ -255,7 +257,7 @@ function closeModal(id) {
 
 function fillAllClassDropdowns() {
   const withAll = ["resultClassFilter", "studentClassFilter", "subjectClassFilter"];
-  const withSelect = ["classSelect", "rankClass", "bulkMarksheetClass"];
+  const withSelect = ["classSelect", "rankClass", "msClassSelect"];
   const plain = ["addClass", "editClass", "subClass"];
 
   withAll.forEach(id => {
@@ -279,7 +281,7 @@ function fillAllClassDropdowns() {
 
 function setDefaultPublishDates() {
   const today = getKolkataDateISO();
-  ["rankPublishDate", "singlePublishDate", "bulkPublishDate"].forEach(id => {
+  ["rankPublishDate", "msPublishDate"].forEach(id => {
     const el = document.getElementById(id);
     if (el && !el.value) el.value = today;
   });
@@ -357,7 +359,7 @@ async function classChanged() {
     return;
   }
   try {
-    const subs = await api("getSubjects", { className: cls, forMarksEntry: true });
+    const subs = await api("getSubjects", { className: cls, forMarksEntry: true, term: currentTerm });
     if (!subs.length) {
       subSel.innerHTML = '<option value="">এই ক্লাসে আপনার নির্ধারিত কোনো বিষয় নেই</option>';
       return;
@@ -691,42 +693,392 @@ async function generateRankPDF() {
 }
 
 // ============================================================
-// 5. MARKSHEET & BULK CLASS ZIP (ADMIN ONLY)
+// 5. MARKSHEET STUDIO — BROWSER-SIDE A4 DESIGNER, QR, PRINT & PDF (0% SERVER LOAD)
 // ============================================================
 
-async function openMarksheet() {
-  const sid = document.getElementById("marksheetStudentId").value.trim();
-  const pubDate = document.getElementById("singlePublishDate").value;
-  if (!sid || !pubDate) return showMsg("marksheetMessage", "Student ID এবং Publish Date দিন।", "error");
-  showMsg("marksheetMessage", "Marksheet তৈরি হচ্ছে...", "message");
+const MS_CFG_KEY = "rfzges_ms_studio_cfg_v1";
+const MS_LOGO_KEY = "rfzges_ms_studio_logo_v1";
+const DEFAULT_DRIVE_LOGO = "https://drive.google.com/thumbnail?id=1ytKJFi8EoqkQdm1Qm8ODOBEAr726CkgH&sz=w256";
+
+const MS_DEFAULT_CFG = {
+  schoolName: "RANGAIPUR FATEMATUZ ZOHRA GIRLS EDUCATION SOCIETY",
+  address: "VILL- RANGAIPUR, P.O- B. DAULATPUR, HARISHCHANDRAPUR, MALDA, PIN- 732125",
+  diseReg: "SCHOOL DISE CODE :- 19060210303   REG. NO.:- S/1L/34608",
+  mobile: "Mobile No:- 7001827908, 9733570608, 7076286055",
+  leftSig: "Exam In-charge",
+  rightSig: "Signature of the Headmaster",
+  borderStyle: "stripe",
+  titleColor: "#1d4ed8",
+  wmOpacity: 12,
+  schoolFont: 28,
+  tableFont: 13,
+  showQR: true,
+  showScale: true
+};
+
+let msConfig = loadMsConfig();
+let msLogoUrl = localStorage.getItem(MS_LOGO_KEY) || DEFAULT_DRIVE_LOGO;
+let msLoadedStudents = [];
+let msLastPayload = null;
+
+function loadMsConfig() {
   try {
-    const res = await api("generateMarksheet", { term: currentTerm, studentId: sid, publishDate: pubDate });
-    showMsg("marksheetMessage", "✓ " + esc(res.message) + " এবার Download Student PDF বাটনে ক্লিক করুন।", "success");
-  } catch (err) {
-    showMsg("marksheetMessage", esc(err.message), "error");
+    const saved = JSON.parse(localStorage.getItem(MS_CFG_KEY) || "{}");
+    return Object.assign({}, MS_DEFAULT_CFG, saved);
+  } catch (e) {
+    return Object.assign({}, MS_DEFAULT_CFG);
   }
 }
 
-async function generatePDF() {
-  showMsg("pdfMessage", "PDF ফাইল তৈরি হচ্ছে...", "message");
+function msApplyCssVars() {
+  const r = document.documentElement.style;
+  r.setProperty("--ms-school-font", msConfig.schoolFont + "px");
+  r.setProperty("--ms-table-font", msConfig.tableFont + "px");
+  r.setProperty("--ms-wm-opacity", (msConfig.wmOpacity / 100).toFixed(2));
+  r.setProperty("--ms-title-color", msConfig.titleColor);
+}
+
+function msSyncDesignerInputs() {
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  const setC = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+  setV("msBorderStyle", msConfig.borderStyle);
+  setV("msTitleColor", msConfig.titleColor);
+  setV("msCfgName", msConfig.schoolName);
+  setV("msCfgAddress", msConfig.address);
+  setV("msCfgDise", msConfig.diseReg);
+  setV("msCfgMobile", msConfig.mobile);
+  setV("msCfgLeftSig", msConfig.leftSig);
+  setV("msCfgRightSig", msConfig.rightSig);
+  setV("msWmOpacity", msConfig.wmOpacity);
+  setV("msSchoolFont", msConfig.schoolFont);
+  setV("msTableFont", msConfig.tableFont);
+  setC("msShowQR", msConfig.showQR);
+  setC("msShowScale", msConfig.showScale);
+  const wv = document.getElementById("msWmVal"); if (wv) wv.textContent = msConfig.wmOpacity + "%";
+  const sf = document.getElementById("msSchoolFontVal"); if (sf) sf.textContent = msConfig.schoolFont + "px";
+  const tf = document.getElementById("msTableFontVal"); if (tf) tf.textContent = msConfig.tableFont + "px";
+  msApplyCssVars();
+}
+
+function msToggleDesigner() {
+  document.getElementById("msDesignerPanel").classList.toggle("hidden");
+  msSyncDesignerInputs();
+}
+
+function msUpdateCfg(key, val) {
+  msConfig[key] = val;
+  localStorage.setItem(MS_CFG_KEY, JSON.stringify(msConfig));
+  msSyncDesignerInputs();
+  if (msLoadedStudents.length) msRenderPreviews();
+}
+
+function msResetConfig() {
+  msConfig = Object.assign({}, MS_DEFAULT_CFG);
+  localStorage.removeItem(MS_CFG_KEY);
+  msSyncDesignerInputs();
+  if (msLoadedStudents.length) msRenderPreviews();
+}
+
+function msHandleLogoUpload(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    msLogoUrl = e.target.result;
+    try { localStorage.setItem(MS_LOGO_KEY, msLogoUrl); } catch (err) {}
+    if (msLoadedStudents.length) msRenderPreviews();
+    showMsg("msStatusMsg", "✓ স্কুল লোগো আপডেট হয়েছে — সব মার্কশিটে যুক্ত হয়ে গেছে।", "success");
+  };
+  reader.readAsDataURL(file);
+}
+
+function msFormatDateDisplay(iso) {
+  if (!iso) return "";
+  const parts = iso.split("-");
+  if (parts.length !== 3) return iso;
+  const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const m = months[Number(parts[1]) - 1] || parts[1];
+  return parts[2] + " " + m + ", " + parts[0];
+}
+
+function msPerformanceLabel(grade) {
+  const m = { "AA":"Outstanding", "A+":"Excellent", "A":"Very Good", "B+":"Good", "B":"Satisfactory", "C":"Marginal", "D":"Disqualified" };
+  return m[grade] || "Pending";
+}
+
+function msSplitSchoolName(str) {
+  const t = String(str || "").trim().replace(/\s+/g, " ");
+  if (t.length <= 30 || t.indexOf(" ") < 0) return esc(t);
+  const words = t.split(" ");
+  let best = 1, bestDiff = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const diff = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+    if (diff < bestDiff) { bestDiff = diff; best = i; }
+  }
+  return esc(words.slice(0, best).join(" ")) + "<br>" + esc(words.slice(best).join(" "));
+}
+
+async function msLoadMarksheets() {
+  const cls = document.getElementById("msClassSelect").value;
+  const singleId = document.getElementById("msSingleId").value.trim().toUpperCase();
+  const pubDate = document.getElementById("msPublishDate").value;
+
+  if (!cls && !singleId) {
+    return showMsg("msStatusMsg", "প্রথমে একটি Class অথবা Single Student ID নির্বাচন করুন।", "error");
+  }
+  if (!pubDate) {
+    return showMsg("msStatusMsg", "Result Publish Date নির্বাচন করুন।", "error");
+  }
+
+  document.getElementById("msPrintBtn").disabled = true;
+  document.getElementById("msDownloadBtn").disabled = true;
+  showMsg("msStatusMsg", "Google Sheet থেকে ডেটা লোড হচ্ছে...", "message");
+  document.getElementById("msPreviewWrap").innerHTML = '<div class="loading no-print">মার্কশিট প্রস্তুত হচ্ছে...</div>';
+
   try {
-    const res = await api("generateCurrentMarksheetPDF", { term: currentTerm });
-    showMsg("pdfMessage", `✓ PDF প্রস্তুত: <a href="${esc(res.downloadUrl)}" target="_blank">Download ${esc(res.fileName)}</a>`, "success");
+    let students = [];
+    if (singleId) {
+      const res = await api("getStudentResultForWeb", { term: currentTerm, studentId: singleId });
+      students = [res.student];
+    } else {
+      const res = await api("getMasterResultForWeb", { term: currentTerm, className: cls });
+      students = res.rows || [];
+    }
+    if (!students.length) {
+      document.getElementById("msPreviewWrap").innerHTML = '<p class="message no-print">কোনো ছাত্রছাত্রী পাওয়া যায়নি।</p>';
+      showMsg("msStatusMsg", "কোনো ছাত্রছাত্রী পাওয়া যায়নি।", "error");
+      return;
+    }
+
+    msLoadedStudents = students;
+    msLastPayload = {
+      school: msConfig.schoolName,
+      term: currentTerm,
+      termName: TERM_META[currentTerm].full,
+      publishDate: msFormatDateDisplay(pubDate),
+      className: singleId ? students[0].className : cls,
+      studentCount: students.length,
+      students: students
+    };
+
+    msRenderPreviews();
+    document.getElementById("msPrintBtn").disabled = false;
+    document.getElementById("msDownloadBtn").disabled = false;
+    showMsg("msStatusMsg", `✓ ${students.length} জন ছাত্রছাত্রীর A4 মার্কশিট প্রস্তুত! এখন Print / Save A4 PDF অথবা Download A4 PDF ক্লিক করুন।`, "success");
   } catch (err) {
-    showMsg("pdfMessage", esc(err.message), "error");
+    showMsg("msStatusMsg", esc(err.message), "error");
+    document.getElementById("msPreviewWrap").innerHTML = `<div class="error no-print">${esc(err.message)}</div>`;
   }
 }
 
-async function generateClassPDF() {
-  const cls = document.getElementById("bulkMarksheetClass").value;
-  const pubDate = document.getElementById("bulkPublishDate").value;
-  if (!cls || !pubDate) return showMsg("bulkPdfMessage", "Class এবং Publish Date দিন।", "error");
-  showMsg("bulkPdfMessage", "সম্পূর্ণ ক্লাসের Marksheet ZIP তৈরি হচ্ছে (কিছুক্ষণ সময় লাগতে পারে)...", "message");
+function msRenderPreviews() {
+  msApplyCssVars();
+  const wrap = document.getElementById("msPreviewWrap");
+  wrap.innerHTML = "";
+  const isAnnual = currentTerm === "ANNUAL";
+  const pubDateText = msFormatDateDisplay(document.getElementById("msPublishDate").value);
+  const borderCls = "border-" + (msConfig.borderStyle || "stripe");
+
+  msLoadedStudents.forEach((stu, idx) => {
+    const coreRowsHtml = stu.subjects.map((s, i) => {
+      if (isAnnual) {
+        return `<tr>
+          <td>${i + 1}</td>
+          <td class="ms-left">${esc(s.subject)}</td>
+          <td>${s.t1Marks === null ? "Pending" : s.t1Marks}</td>
+          <td>${s.t2Marks === null ? "Pending" : s.t2Marks}</td>
+          <td>${s.t3Marks === null ? "Pending" : s.t3Marks}</td>
+          <td><strong>${s.marks === null ? "Pending" : s.marks}</strong></td>
+          <td><strong>${esc(s.grade)}</strong></td>
+        </tr>`;
+      }
+      return `<tr>
+        <td>${i + 1}</td>
+        <td class="ms-left">${esc(s.subject)}</td>
+        <td>${s.fullMarks}</td>
+        <td><strong>${s.marks === null ? "Pending" : s.marks}</strong></td>
+        <td><strong>${esc(s.grade)}</strong></td>
+      </tr>`;
+    }).join("");
+
+    let optSectionHtml = "";
+    if (stu.optionalSubjects && stu.optionalSubjects.length) {
+      const optRows = stu.optionalSubjects.map(s => {
+        if (isAnnual) {
+          return `<tr>
+            <td class="ms-left">${esc(s.subject)}</td>
+            <td>${s.t1Full > 0 ? (s.t1Marks === null ? "-" : s.t1Marks + "/" + s.t1Full) : "—"}</td>
+            <td>${s.t2Full > 0 ? (s.t2Marks === null ? "-" : s.t2Marks + "/" + s.t2Full) : "—"}</td>
+            <td>${s.t3Full > 0 ? (s.t3Marks === null ? "-" : s.t3Marks + "/" + s.t3Full) : "—"}</td>
+            <td><strong>${s.marks === null ? "-" : s.marks + "/" + s.fullMarks}</strong></td>
+            <td>${esc(s.grade)}</td>
+          </tr>`;
+        }
+        return `<tr>
+          <td class="ms-left">${esc(s.subject)}</td>
+          <td>${s.fullMarks}</td>
+          <td><strong>${s.marks === null ? "-" : s.marks}</strong></td>
+          <td>${esc(s.grade)}</td>
+        </tr>`;
+      }).join("");
+
+      optSectionHtml = `
+        <div class="ms-opt-heading">Optional / Extra Subjects (Not included in Core Total, Percentage or Rank)</div>
+        <table class="ms-table">
+          <thead>${isAnnual
+            ? "<tr><th>Subject</th><th>1st Term</th><th>2nd Term</th><th>3rd Term</th><th>Total</th><th>Grade</th></tr>"
+            : "<tr><th>Subject</th><th>Full Marks</th><th>Obtained Marks</th><th>Grade</th></tr>"
+          }</thead>
+          <tbody>${optRows}</tbody>
+        </table>
+      `;
+    }
+
+    const scaleHtml = msConfig.showScale ? `
+      <table class="ms-table ms-scale-table">
+        <tbody>
+          <tr>
+            <td><strong>90–100%:</strong> AA (Outstanding)</td>
+            <td><strong>80–89%:</strong> A+ (Excellent)</td>
+            <td><strong>60–79%:</strong> A (Very Good)</td>
+            <td><strong>45–59%:</strong> B+ (Good)</td>
+          </tr>
+          <tr>
+            <td><strong>35–44%:</strong> B (Satisfactory)</td>
+            <td><strong>25–34%:</strong> C (Marginal)</td>
+            <td><strong>Below 25%:</strong> D (Disqualified)</td>
+            <td><strong>Pass Mark:</strong> 25%</td>
+          </tr>
+        </tbody>
+      </table>
+    ` : "";
+
+    const qrId = "ms-qr-" + idx;
+    const clsLabel = stu.className === "LKG" || stu.className === "UKG" ? stu.className : "Class " + stu.className;
+
+    wrap.insertAdjacentHTML("beforeend", `
+      <div class="ms-a4-page">
+        <div class="ms-outer-border ${borderCls}">
+          <div class="ms-white-frame">
+            <div class="ms-inner-border">
+              <div class="ms-watermark"><img src="${msLogoUrl}" alt="" crossorigin="anonymous"></div>
+              <div class="ms-content">
+                <div class="ms-header">
+                  <img src="${msLogoUrl}" alt="School Logo" class="ms-header-logo" crossorigin="anonymous">
+                  <div class="ms-school-name">${msSplitSchoolName(msConfig.schoolName)}</div>
+                  <div class="ms-school-sub">${esc(msConfig.address)}</div>
+                  <div class="ms-school-sub">${esc(msConfig.diseReg)}</div>
+                  <div class="ms-school-sub">${esc(msConfig.mobile)}</div>
+                </div>
+
+                <div class="ms-top-row">
+                  ${msConfig.showQR ? `<div id="${qrId}" class="ms-qr-box"></div>` : `<div style="width:88px"></div>`}
+                  <div class="ms-title-block">
+                    <div class="ms-doc-title">${isAnnual ? "ANNUAL MARKSHEET" : "MARKSHEET"}</div>
+                    <div class="ms-exam-subtitle">${esc(TERM_META[currentTerm].full)}</div>
+                  </div>
+                  <div class="ms-grade-box">
+                    <div class="g-big">${esc(stu.grade)}</div>
+                    <div class="g-lbl">${esc(stu.status === "Passed" ? "PASSED" : stu.status)}</div>
+                  </div>
+                </div>
+
+                <table class="ms-table ms-info-table">
+                  <tr>
+                    <td width="64%"><span class="lbl">Student's Name:</span><span class="val">${esc(stu.name)}</span></td>
+                    <td width="36%"><span class="lbl">Student ID:</span><span class="val">${esc(stu.studentId)}</span></td>
+                  </tr>
+                  <tr>
+                    <td><span class="lbl">Class:</span><span class="val">${esc(clsLabel)}</span> &nbsp;|&nbsp; <span class="lbl">Roll No:</span><span class="val">${stu.roll}</span></td>
+                    <td><span class="lbl">Class Rank:</span><span class="val">${esc(stu.rank)}</span></td>
+                  </tr>
+                </table>
+
+                <table class="ms-table">
+                  <thead>${isAnnual
+                    ? "<tr><th style='width:6%'>SL</th><th style='width:34%'>CORE SUBJECT</th><th style='width:12%'>1ST (50)</th><th style='width:12%'>2ND (50)</th><th style='width:13%'>3RD (100)</th><th style='width:13%'>ANNUAL (200)</th><th style='width:10%'>GRADE</th></tr>"
+                    : "<tr><th style='width:8%'>SL</th><th style='width:46%'>CORE SUBJECT</th><th style='width:15%'>FULL MARKS</th><th style='width:18%'>OBTAINED</th><th style='width:13%'>GRADE</th></tr>"
+                  }</thead>
+                  <tbody>${coreRowsHtml}</tbody>
+                </table>
+
+                ${optSectionHtml}
+
+                <div class="ms-summary-grid">
+                  <div class="ms-sum-cell"><div class="sl">Total Obtained (Core)</div><div class="sv">${stu.total === "" ? "Pending" : stu.total + " / " + stu.fullMarks}</div></div>
+                  <div class="ms-sum-cell"><div class="sl">Percentage</div><div class="sv">${stu.percentage === "" ? "Pending" : stu.percentage + "%"}</div></div>
+                  <div class="ms-sum-cell"><div class="sl">Overall Grade &amp; Performance</div><div class="sv">${esc(stu.grade)} (${esc(msPerformanceLabel(stu.grade))})</div></div>
+                </div>
+
+                ${scaleHtml}
+
+                <div class="ms-footer">
+                  <div>Publish Date:<br><span style="font-weight:400">${esc(pubDateText)}</span></div>
+                  <div class="ms-sig-box"><div class="ms-sig-line"></div>${esc(msConfig.leftSig)}</div>
+                  <div class="ms-sig-box"><div class="ms-sig-line"></div>${esc(msConfig.rightSig)}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+
+    if (msConfig.showQR && typeof QRCode !== "undefined") {
+      const qrText = `${msConfig.schoolName}\n${TERM_META[currentTerm].full}\nID: ${stu.studentId} | Name: ${stu.name}\nClass: ${stu.className} | Roll: ${stu.roll}\nTotal: ${stu.total}/${stu.fullMarks} (${stu.percentage}%)\nGrade: ${stu.grade} | Rank: ${stu.rank}`;
+      new QRCode(document.getElementById(qrId), {
+        text: qrText, width: 78, height: 78,
+        colorDark: "#000000", colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.L
+      });
+    }
+  });
+}
+
+function msPrintAll() {
+  if (!msLoadedStudents.length) return;
+  window.print();
+}
+
+async function msDownloadDirectPDF() {
+  if (!msLoadedStudents.length) return;
+  if (!window.jspdf || typeof html2canvas === "undefined") {
+    return showMsg("msStatusMsg", "PDF লাইব্রেরি লোড হয়নি, অনুগ্রহ করে Print / Save A4 PDF বাটন ব্যবহার করুন।", "error");
+  }
+  const btn = document.getElementById("msDownloadBtn");
+  const origText = btn.textContent;
+  btn.disabled = true;
   try {
-    const res = await api("generateClassMarksheetsPDF", { term: currentTerm, className: cls, publishDate: pubDate });
-    showMsg("bulkPdfMessage", `✓ ${res.studentCount} জনের ZIP প্রস্তুত (${res.batchCount} ব্যাচ): <a href="${esc(res.downloadUrl)}" target="_blank">Download ${esc(res.fileName)}</a>`, "success");
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+    const cards = document.querySelectorAll(".ms-a4-page");
+    for (let i = 0; i < cards.length; i++) {
+      btn.textContent = `PDF তৈরি হচ্ছে (${i + 1}/${cards.length})...`;
+      const canvas = await html2canvas(cards[i], { scale: 2.2, useCORS: true, backgroundColor: "#ffffff" });
+      const imgData = canvas.toDataURL("image/jpeg", 0.92);
+      if (i > 0) pdf.addPage("a4", "portrait");
+      pdf.addImage(imgData, "JPEG", 0, 0, 210, 297, undefined, "FAST");
+    }
+    const cls = msLastPayload ? msLastPayload.className : "Class";
+    pdf.save(`Marksheets_${currentTerm}_Class_${cls}.pdf`);
+    showMsg("msStatusMsg", `✓ ${cards.length} পেজের A4 PDF সফলভাবে ডাউনলোড হয়েছে!`, "success");
   } catch (err) {
-    showMsg("bulkPdfMessage", esc(err.message), "error");
+    showMsg("msStatusMsg", "Direct PDF এরর: " + esc(err.message) + " — Print / Save A4 PDF বাটন ব্যবহার করুন।", "error");
+  } finally {
+    btn.textContent = origText;
+    btn.disabled = false;
+  }
+}
+
+async function msCopyJSON() {
+  if (!msLastPayload) {
+    return showMsg("msStatusMsg", "আগে Class সিলেক্ট করে ⚡ Load Marksheets ক্লিক করুন, তারপর Copy Class JSON দিন।", "error");
+  }
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(msLastPayload, null, 2));
+    showMsg("msStatusMsg", `✓ Class ${esc(msLastPayload.className)}-এর ${msLastPayload.studentCount} জন ছাত্রছাত্রীর সম্পূর্ণ Marksheet JSON কপি হয়ে গেছে!`, "success");
+  } catch (err) {
+    showMsg("msStatusMsg", "ক্লিপবোর্ডে কপি করা যায়নি: " + esc(err.message), "error");
   }
 }
 
@@ -871,7 +1223,7 @@ function renderSubjectList() {
       <td class="left">${esc(s.subject)}</td>
       <td><span class="badge ${s.subjectType === "Core" ? "badge-core" : "badge-opt"}">${s.subjectType}</span></td>
       <td>${esc(s.subjectGroup)}</td>
-      <td>${s.t1FullMarks} / ${s.t2FullMarks} / ${s.t3FullMarks} (${s.annualFullMarks})</td>
+      <td>${s.t1FullMarks || "—"} / ${s.t2FullMarks || "—"} / ${s.t3FullMarks || "—"} (${s.annualFullMarks})</td>
       <td>${s.displayOrder}</td>
       <td>
         <button class="secondary btn-sm" onclick="openEditSubject(${s.rowNumber})">Edit</button>
@@ -894,8 +1246,8 @@ function openAddSubject() {
   document.getElementById("subName").value = "";
   document.getElementById("subType").value = "Optional";
   document.getElementById("subGroup").value = "GRP6";
-  document.getElementById("subT1").value = "50";
-  document.getElementById("subT2").value = "50";
+  document.getElementById("subT1").value = "";
+  document.getElementById("subT2").value = "";
   document.getElementById("subT3").value = "100";
   document.getElementById("subOrder").value = "7";
   showMsg("subjectEditMessage", "", "message");
@@ -928,9 +1280,9 @@ async function saveSubject() {
     subject: document.getElementById("subName").value.trim(),
     subjectType: document.getElementById("subType").value,
     subjectGroup: document.getElementById("subGroup").value,
-    t1FullMarks: Number(document.getElementById("subT1").value) || 50,
-    t2FullMarks: Number(document.getElementById("subT2").value) || 50,
-    t3FullMarks: Number(document.getElementById("subT3").value) || 100,
+    t1FullMarks: document.getElementById("subT1").value.trim() === "" ? 0 : Number(document.getElementById("subT1").value),
+    t2FullMarks: document.getElementById("subT2").value.trim() === "" ? 0 : Number(document.getElementById("subT2").value),
+    t3FullMarks: document.getElementById("subT3").value.trim() === "" ? 0 : Number(document.getElementById("subT3").value),
     displayOrder: Number(document.getElementById("subOrder").value) || 1
   };
   showMsg("subjectEditMessage", "Saving...", "message");

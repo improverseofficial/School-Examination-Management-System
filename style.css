@@ -198,3 +198,340 @@ button.primary, button.secondary, button.danger, button.success-btn {
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two, .three, .toolbar { grid-template-columns: 1fr; }
 }
+
+/* ==================== A4 MARKSHEET PRO STUDIO ==================== */
+:root {
+  --ms-school-font: 28px;
+  --ms-table-font: 13px;
+  --ms-wm-opacity: 0.12;
+  --ms-title-color: #1d4ed8;
+}
+
+.ms-designer {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 12px;
+}
+
+.ms-preview-bg {
+  background: #d1d5db;
+  border-radius: 12px;
+  padding: 20px 10px;
+  overflow-x: auto;
+}
+
+.ms-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.ms-a4-page {
+  width: 210mm;
+  min-height: 297mm;
+  height: 297mm;
+  background: #ffffff;
+  padding: 5mm;
+  box-sizing: border-box;
+  font-family: "Times New Roman", Times, serif;
+  color: #000000;
+  position: relative;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+  flex-shrink: 0;
+}
+
+/* Border Presets */
+.ms-outer-border {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+}
+.ms-outer-border.border-stripe {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cdefs%3E%3Cpattern id='p' width='16.9706' height='16.9706' patternUnits='userSpaceOnUse' patternTransform='rotate(45)'%3E%3Crect x='0' y='0' width='4.2426' height='16.9706' fill='%23d32f2f'/%3E%3Crect x='8.4853' y='0' width='4.2426' height='16.9706' fill='%23388e3c'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='48' height='48' fill='url(%23p)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+.ms-outer-border.border-navy {
+  background: linear-gradient(135deg, #172554 0%, #2563eb 50%, #172554 100%);
+}
+.ms-outer-border.border-emerald {
+  background: linear-gradient(135deg, #065f46 0%, #d97706 50%, #065f46 100%);
+}
+.ms-outer-border.border-classic {
+  background: #111827;
+}
+
+.ms-white-frame {
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.ms-inner-border {
+  border: 2px solid #222222;
+  width: 100%;
+  height: 100%;
+  padding: 6mm 8mm;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.ms-watermark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  opacity: var(--ms-wm-opacity);
+  pointer-events: none;
+}
+.ms-watermark img {
+  width: 135mm;
+  height: 135mm;
+  object-fit: contain;
+}
+
+.ms-content {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.ms-header {
+  text-align: center;
+  margin-bottom: 6px;
+}
+.ms-header-logo {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #fff;
+  margin-bottom: 4px;
+}
+.ms-school-name {
+  font-size: var(--ms-school-font);
+  font-weight: 700;
+  color: #111827;
+  line-height: 1.18;
+  letter-spacing: 0.4px;
+  margin-bottom: 4px;
+}
+.ms-school-sub {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #1f2937;
+}
+
+.ms-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 6px 4px 8px;
+  gap: 10px;
+}
+.ms-qr-box {
+  width: 88px;
+  height: 88px;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ms-title-block {
+  flex: 1;
+  text-align: center;
+}
+.ms-doc-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ms-title-color);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ms-exam-subtitle {
+  font-size: 17px;
+  font-weight: 700;
+  color: #111827;
+  margin-top: 2px;
+}
+.ms-grade-box {
+  width: 88px;
+  height: 88px;
+  border: 2px solid #111827;
+  background: rgba(255, 255, 255, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex-shrink: 0;
+}
+.ms-grade-box .g-big {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--ms-title-color);
+  line-height: 1;
+}
+.ms-grade-box .g-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+.ms-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: rgba(255, 255, 255, 0.78);
+  margin-top: 6px;
+}
+.ms-table th, .ms-table td {
+  border: 1px solid #000000;
+  padding: 5px 7px;
+  font-size: var(--ms-table-font);
+  line-height: 1.25;
+  text-align: center;
+  vertical-align: middle;
+}
+.ms-table th {
+  background: #f1f5f9;
+  font-weight: 700;
+}
+.ms-table td.ms-left {
+  text-align: left;
+  padding-left: 10px;
+  font-weight: 700;
+}
+.ms-info-table td {
+  text-align: left;
+  padding: 6px 9px;
+  font-size: 13.5px;
+}
+.ms-info-table .lbl {
+  font-style: italic;
+  font-weight: 400;
+  margin-right: 5px;
+}
+.ms-info-table .val {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.ms-opt-heading {
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #374151;
+}
+
+.ms-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid #000;
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.85);
+}
+.ms-sum-cell {
+  border-right: 1px solid #000;
+  border-bottom: 1px solid #000;
+  padding: 5px 8px;
+  text-align: center;
+  font-size: 12.5px;
+}
+.ms-sum-cell:nth-child(3n) { border-right: 0; }
+.ms-sum-cell:nth-last-child(-n+3) { border-bottom: 0; }
+.ms-sum-cell .sl { font-size: 10px; text-transform: uppercase; color: #374151; }
+.ms-sum-cell .sv { font-size: 14px; font-weight: 700; color: #000; margin-top: 2px; }
+
+.ms-scale-table {
+  margin-top: 8px;
+}
+.ms-scale-table td {
+  font-size: 9.5px;
+  padding: 3px 4px;
+}
+
+.ms-footer {
+  margin-top: auto;
+  padding-top: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ms-sig-box {
+  text-align: center;
+  min-width: 170px;
+}
+.ms-sig-line {
+  border-bottom: 1.5px dashed #000;
+  margin-bottom: 5px;
+  height: 22px;
+}
+
+/* PRINT STYLES: ONLY THE A4 MARKSHEETS PRINT, EXACTLY 1 PER PAGE */
+@media print {
+  html, body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .no-print, .sidebar, .topbar, .overlay, .modal {
+    display: none !important;
+  }
+  .app, .main, .page, #marksheet, .ms-preview-bg, .ms-preview-wrap {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    overflow: visible !important;
+  }
+  .ms-a4-page {
+    box-shadow: none !important;
+    margin: 0 !important;
+    width: 210mm !important;
+    height: 296.5mm !important;
+    min-height: 296.5mm !important;
+    overflow: hidden !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+  .ms-a4-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
