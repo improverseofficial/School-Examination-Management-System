@@ -1,6 +1,6 @@
 // ============================================================
 // RANGAIPUR FATEMATUZ ZOHRA GIRLS EDUCATION SOCIETY
-// THREE-TERM SCHOOL RESULT MANAGEMENT SYSTEM - 2026
+// THREE-TERM SCHOOL RESULT MANAGEMENT SYSTEM - 2026 (V3 PRO)
 // Frontend Application Logic
 // ============================================================
 
@@ -8,24 +8,27 @@ const STORAGE_TOKEN_KEY = "rfzges_2026_session_token";
 const CLASSES = ["LKG", "UKG", "1", "2", "3", "4", "5", "6", "7"];
 
 const TERM_META = {
-  T1: { code: "T1", short: "First Term", full: "First Term Examination, 2026", pill: "First Term (Full Marks: 300)" },
-  T2: { code: "T2", short: "Second Term", full: "Second Term Examination, 2026", pill: "Second Term (Full Marks: 300)" },
-  T3: { code: "T3", short: "Third Term", full: "Third Term / Final Examination, 2026", pill: "Third Term (Full Marks: 600)" },
-  ANNUAL: { code: "ANNUAL", short: "Final / Annual", full: "Final / Annual Examination Result, 2026", pill: "Final / Annual (Full Marks: 1200)" }
+  T1: { code: "T1", short: "First Term", full: "First Term Examination, 2026", pill: "First Term (Full Marks: 300)", docTitle: "MARKSHEET" },
+  T2: { code: "T2", short: "Second Term", full: "Second Term Examination, 2026", pill: "Second Term (Full Marks: 300)", docTitle: "MARKSHEET" },
+  T3: { code: "T3", short: "Final (3rd Term)", full: "Final Examination, 2026", pill: "Final / 3rd Term (Full Marks: 600)", docTitle: "FINAL MARKSHEET" },
+  ANNUAL: { code: "ANNUAL", short: "Annual", full: "Annual Examination Result, 2026", pill: "Annual Result (Full Marks: 1200)", docTitle: "ANNUAL MARKSHEET" }
 };
 
 let currentUser = null;
 let currentTerm = "T2";
 let currentPage = "dashboard";
 let masterResultCache = [];
+let schoolAnalyticsRows = [];
+let selectedSchoolRankClasses = CLASSES.slice();
 let allStudentsCache = [];
 let allSubjectsCache = [];
 let allUsersCache = [];
 let currentMarksEntryData = null;
 let editingStudentIdForMarks = null;
+let magCharts = [];
 
 // ============================================================
-// API HELPER
+// API HELPER & UTILITIES
 // ============================================================
 
 async function api(action, data = {}) {
@@ -72,6 +75,22 @@ function getKolkataDateISO() {
   return ist.toISOString().slice(0, 10);
 }
 
+// Formats missing marks as 00 (<100 full) or 000 (>=100 full), zero "Pending" anywhere!
+function fmtMark(val, fullMarks, isMissing, withSlash = false) {
+  const fm = Number(fullMarks) || 0;
+  let disp;
+  if (isMissing || val === null || val === undefined || val === "") {
+    disp = fm >= 100 ? "000" : "00";
+  } else {
+    disp = String(val);
+  }
+  return withSlash && fm > 0 ? `${disp}/${fm}` : disp;
+}
+
+function classLabelText(cls) {
+  return cls === "LKG" || cls === "UKG" ? cls : "Class " + cls;
+}
+
 // ============================================================
 // AUTHENTICATION & BOOTSTRAP
 // ============================================================
@@ -79,6 +98,7 @@ function getKolkataDateISO() {
 async function bootstrap() {
   fillAllClassDropdowns();
   setDefaultPublishDates();
+  buildSchoolRankCheckboxes();
   const token = localStorage.getItem(STORAGE_TOKEN_KEY);
   if (!token) {
     showLoginScreen();
@@ -141,7 +161,6 @@ function onAuthenticated(user) {
       ? "Administrator (Full Access)"
       : "Teacher (" + (user.assignedGroupLabel || user.assignedGroup) + ")";
 
-  // Apply role-based UI visibility
   const isAdmin = user.role === "ADMIN";
   document.querySelectorAll(".admin-only").forEach(el => {
     el.classList.toggle("hidden", !isAdmin);
@@ -153,6 +172,16 @@ function onAuthenticated(user) {
     scopeNotice.innerHTML = "🔐 আপনি <strong>" + esc(user.displayName) + "</strong> হিসেবে লগইন করেছেন। আপনি শুধুমাত্র আপনার নির্ধারিত বিষয়ের নম্বর এন্ট্রি করতে পারবেন।";
   } else {
     scopeNotice.classList.add("hidden");
+    // Pull cloud-saved studio config if local has none yet
+    if (!localStorage.getItem(MS_CFG_KEY)) {
+      api("getStudioConfig").then(r => {
+        if (r && r.config && Object.keys(r.config).length) {
+          msConfig = Object.assign({}, MS_DEFAULT_CFG, r.config);
+          localStorage.setItem(MS_CFG_KEY, JSON.stringify(msConfig));
+          msSyncDesignerInputs();
+        }
+      }).catch(() => {});
+    }
   }
 
   switchTerm("T2", true);
@@ -175,7 +204,6 @@ function switchTerm(term, initialLoad = false) {
   pill.textContent = meta.pill;
   pill.classList.toggle("annual", term === "ANNUAL");
 
-  // Hide Marks Entry in Final / Annual mode (calculated automatically)
   const navMarks = document.getElementById("navMarksEntry");
   navMarks.classList.toggle("hidden", term === "ANNUAL");
 
@@ -208,11 +236,11 @@ function openPage(id, btn) {
   });
 
   const titles = {
-    dashboard: TERM_META[currentTerm].short + " — Dashboard",
+    dashboard: TERM_META[currentTerm].short + " — Dashboard & Report",
     marksEntry: TERM_META[currentTerm].short + " — Marks Entry",
     masterResult: TERM_META[currentTerm].short + " — Master Result",
-    rankPage: TERM_META[currentTerm].short + " — Rank List",
-    marksheet: TERM_META[currentTerm].short + " — Marksheet & PDF Center",
+    rankPage: TERM_META[currentTerm].short + " — Class Rank List",
+    marksheet: TERM_META[currentTerm].short + " — Marksheet Studio",
     studentsPage: "Student Management",
     subjectsPage: "Subject Management",
     usersPage: "Users, Access Control & Setup"
@@ -264,54 +292,65 @@ function fillAllClassDropdowns() {
     const el = document.getElementById(id);
     if (!el) return;
     el.innerHTML = '<option value="">All Classes</option>' +
-      CLASSES.map(c => `<option value="${c}">${c === "LKG" || c === "UKG" ? c : "Class " + c}</option>`).join("");
+      CLASSES.map(c => `<option value="${c}">${classLabelText(c)}</option>`).join("");
   });
   withSelect.forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.innerHTML = '<option value="">-- Select Class --</option>' +
-      CLASSES.map(c => `<option value="${c}">${c === "LKG" || c === "UKG" ? c : "Class " + c}</option>`).join("");
+      CLASSES.map(c => `<option value="${c}">${classLabelText(c)}</option>`).join("");
   });
   plain.forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.innerHTML = CLASSES.map(c => `<option value="${c}">${c === "LKG" || c === "UKG" ? c : "Class " + c}</option>`).join("");
+    el.innerHTML = CLASSES.map(c => `<option value="${c}">${classLabelText(c)}</option>`).join("");
   });
+
+  const magScope = document.getElementById("magScopeSelect");
+  if (magScope) {
+    magScope.innerHTML = '<option value="ALL">Whole School (All Classes)</option>' +
+      CLASSES.map(c => `<option value="${c}">${classLabelText(c)} Only</option>`).join("");
+  }
 }
 
 function setDefaultPublishDates() {
   const today = getKolkataDateISO();
-  ["rankPublishDate", "msPublishDate"].forEach(id => {
+  ["rankPublishDate", "msPublishDate", "magReportDate"].forEach(id => {
     const el = document.getElementById(id);
     if (el && !el.value) el.value = today;
   });
 }
 
 // ============================================================
-// 1. DASHBOARD
+// 1. DASHBOARD + FLEXIBLE SCHOOL-WIDE RANK LIST + MAGAZINE REPORT
 // ============================================================
 
 async function loadDashboard() {
-  document.getElementById("dashTitle").textContent = TERM_META[currentTerm].full + " — Summary";
+  document.getElementById("dashTitle").textContent = TERM_META[currentTerm].full + " — Executive Summary";
   document.getElementById("dashCards").innerHTML = '<div class="loading">Loading dashboard...</div>';
   document.getElementById("classStats").innerHTML = '<div class="loading">Loading class stats...</div>';
+  document.getElementById("schoolRankArea").innerHTML = '<div class="loading">Loading school-wide rank data...</div>';
   try {
-    const d = await api("getDashboardData", { term: currentTerm });
+    const [d, analytics] = await Promise.all([
+      api("getDashboardData", { term: currentTerm }),
+      api("getSchoolAnalyticsForWeb", { term: currentTerm })
+    ]);
+    schoolAnalyticsRows = analytics.rows || [];
+
     document.getElementById("dashCards").innerHTML = `
-      <div class="stat"><div class="n">${d.totalStudents}</div><div class="l">Total Students</div></div>
-      <div class="stat"><div class="n" style="color:#15803d">${d.passedCount}</div><div class="l">Passed (${d.completedCount} Evaluated)</div></div>
-      <div class="stat"><div class="n" style="color:#b45309">${d.pendingCount}</div><div class="l">Pending / Missing Marks</div></div>
-      <div class="stat"><div class="n">${d.highestTotal} / ${d.highestFull}</div><div class="l">Highest Core Total (Avg ${d.averagePercentage}%)</div></div>
+      <div class="stat"><div class="n">${d.totalStudents}</div><div class="l">Total Students Evaluated</div></div>
+      <div class="stat"><div class="n" style="color:#15803d">${d.passedCount} (${d.passRate}%)</div><div class="l">Passed Students</div></div>
+      <div class="stat"><div class="n" style="color:#dc2626">${d.failedCount}</div><div class="l">Failed / Needs Support</div></div>
+      <div class="stat"><div class="n">${d.highestTotal} / ${d.highestFull}</div><div class="l">Highest Total (School Avg ${d.averagePercentage}%)</div></div>
     `;
     const rowsHtml = d.classStats.map(c => `
       <tr>
-        <td class="left">${c.className === "LKG" || c.className === "UKG" ? c.className : "Class " + c.className}</td>
+        <td class="left">${classLabelText(c.className)}</td>
         <td>${c.students}</td>
-        <td>${c.completed}</td>
-        <td>${c.pending}</td>
-        <td>${c.passed}</td>
-        <td>${c.failed}</td>
-        <td>${c.averagePercentage}%</td>
+        <td><span class="badge badge-pass">${c.passed}</span></td>
+        <td><span class="badge ${c.failed > 0 ? "badge-fail" : "badge-pass"}">${c.failed}</span></td>
+        <td><strong>${c.passRate}%</strong></td>
+        <td><strong>${c.averagePercentage}%</strong></td>
         <td>${c.highestTotal}</td>
       </tr>
     `).join("");
@@ -319,16 +358,453 @@ async function loadDashboard() {
       <div class="table-wrapper">
         <table class="result-table">
           <thead><tr>
-            <th>Class</th><th>Total Students</th><th>Evaluated</th><th>Pending</th>
-            <th>Passed</th><th>Failed</th><th>Avg %</th><th>Highest Total</th>
+            <th>Class</th><th>Total Students</th><th>Passed</th><th>Failed</th>
+            <th>Pass Rate</th><th>Avg %</th><th>Highest Total</th>
           </tr></thead>
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
     `;
+
+    renderSchoolWideRankList();
   } catch (err) {
     document.getElementById("dashCards").innerHTML = `<div class="error">${esc(err.message)}</div>`;
   }
+}
+
+function buildSchoolRankCheckboxes() {
+  const wrap = document.getElementById("schoolRankClassChecks");
+  if (!wrap) return;
+  wrap.innerHTML = CLASSES.map(c => `
+    <label class="class-chip checked" id="srChip_${c}">
+      <input type="checkbox" value="${c}" checked onchange="toggleSchoolRankClass('${c}', this.checked)">
+      ${classLabelText(c)}
+    </label>
+  `).join("");
+}
+
+function toggleSchoolRankClass(cls, checked) {
+  const chip = document.getElementById("srChip_" + cls);
+  if (chip) chip.classList.toggle("checked", checked);
+  if (checked && selectedSchoolRankClasses.indexOf(cls) < 0) selectedSchoolRankClasses.push(cls);
+  if (!checked) selectedSchoolRankClasses = selectedSchoolRankClasses.filter(x => x !== cls);
+  renderSchoolWideRankList();
+}
+
+function schoolRankPreset(mode) {
+  if (mode === "KG") selectedSchoolRankClasses = ["LKG", "UKG"];
+  else if (mode === "1to7") selectedSchoolRankClasses = ["1", "2", "3", "4", "5", "6", "7"];
+  else selectedSchoolRankClasses = CLASSES.slice();
+
+  CLASSES.forEach(c => {
+    const on = selectedSchoolRankClasses.indexOf(c) >= 0;
+    const chip = document.getElementById("srChip_" + c);
+    if (chip) {
+      chip.classList.toggle("checked", on);
+      const inp = chip.querySelector("input");
+      if (inp) inp.checked = on;
+    }
+  });
+  renderSchoolWideRankList();
+}
+
+function computeCombinedDenseRank(rows) {
+  const copy = rows.map(r => Object.assign({}, r));
+  copy.sort((a, b) => (Number(b.percentage) - Number(a.percentage)) || (Number(b.total) - Number(a.total)) || a.roll - b.roll);
+  let prevPct = null;
+  let rank = 0;
+  copy.forEach(item => {
+    const p = Number(item.percentage);
+    if (prevPct === null || p < prevPct) rank += 1;
+    item.schoolRank = rank;
+    prevPct = p;
+  });
+  return copy;
+}
+
+function renderSchoolWideRankList() {
+  const area = document.getElementById("schoolRankArea");
+  if (!area) return;
+  if (!selectedSchoolRankClasses.length) {
+    area.innerHTML = '<p class="message">কমপক্ষে একটি Class নির্বাচন করুন।</p>';
+    return;
+  }
+  const subset = schoolAnalyticsRows.filter(r => selectedSchoolRankClasses.indexOf(r.className) >= 0);
+  if (!subset.length) {
+    area.innerHTML = '<p class="message">নির্বাচিত ক্লাসে কোনো ছাত্রছাত্রী নেই।</p>';
+    return;
+  }
+  const ranked = computeCombinedDenseRank(subset);
+  const html = ranked.map(r => `
+    <tr>
+      <td><strong>${r.schoolRank}</strong></td>
+      <td>${esc(r.studentId)}</td>
+      <td class="left">${esc(r.name)}</td>
+      <td>${esc(r.className)}</td>
+      <td>${r.roll}</td>
+      <td><strong>${r.total}</strong> / ${r.fullMarks}</td>
+      <td><strong>${r.percentage}%</strong></td>
+      <td><strong>${esc(r.grade)}</strong></td>
+      <td><span class="badge ${r.status === "Passed" ? "badge-pass" : "badge-fail"}">${esc(r.status)}</span></td>
+    </tr>
+  `).join("");
+
+  area.innerHTML = `
+    <div class="muted" style="margin-bottom:6px">Selected Classes: <strong>${selectedSchoolRankClasses.join(", ")}</strong> | Total Students: <strong>${ranked.length}</strong></div>
+    <div class="table-wrapper" style="max-height:420px">
+      <table class="result-table">
+        <thead><tr>
+          <th>School Rank</th><th>Student ID</th><th>Student Name</th><th>Class</th><th>Roll</th>
+          <th>Total Marks</th><th>Percentage</th><th>Grade</th><th>Status</th>
+        </tr></thead>
+        <tbody>${html}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+function printSchoolRankList() {
+  const subset = schoolAnalyticsRows.filter(r => selectedSchoolRankClasses.indexOf(r.className) >= 0);
+  if (!subset.length) return alert("কোনো ছাত্রছাত্রী পাওয়া যায়নি।");
+  const ranked = computeCombinedDenseRank(subset);
+  const pubDate = msFormatDateDisplay(document.getElementById("magReportDate").value || getKolkataDateISO());
+  const w = window.open("", "_blank");
+  w.document.write(`
+    <!DOCTYPE html><html><head><title>School-Wide Rank List</title>
+    <style>
+      body{font-family:Arial,sans-serif;padding:18px;color:#000}
+      h2,h3,p{text-align:center;margin:3px 0}
+      table{width:100%;border-collapse:collapse;margin-top:12px;font-size:11.5px}
+      th,td{border:1px solid #000;padding:4px 6px;text-align:center}
+      th{background:#f1f5f9}
+      td.l{text-align:left;font-weight:700}
+      @page{size:A4 portrait;margin:10mm}
+    </style></head><body>
+    <h2>${esc(msConfig.schoolName)}</h2>
+    <h3>${esc(TERM_META[currentTerm].full)} — COMBINED SCHOOL RANK LIST</h3>
+    <p>Classes: ${esc(selectedSchoolRankClasses.join(", "))} | Date: ${esc(pubDate)}</p>
+    <table><thead><tr>
+      <th>RANK</th><th>STUDENT ID</th><th>STUDENT NAME</th><th>CLASS</th><th>ROLL</th>
+      <th>TOTAL</th><th>FULL</th><th>%</th><th>GRADE</th>
+    </tr></thead><tbody>
+    ${ranked.map(r => `<tr>
+      <td><strong>${r.schoolRank}</strong></td><td>${esc(r.studentId)}</td><td class="l">${esc(r.name)}</td>
+      <td>${esc(r.className)}</td><td>${r.roll}</td><td><strong>${r.total}</strong></td>
+      <td>${r.fullMarks}</td><td>${r.percentage}%</td><td><strong>${esc(r.grade)}</strong></td>
+    </tr>`).join("")}
+    </tbody></table>
+    <script>window.onload=function(){window.print();}<\/script>
+    </body></html>
+  `);
+  w.document.close();
+}
+
+// ============================================================
+// WORLD-CLASS MAGAZINE ACADEMIC PERFORMANCE REPORT (FIXED A4 PAGES)
+// ============================================================
+
+function destroyMagCharts() {
+  magCharts.forEach(c => { try { c.destroy(); } catch (e) {} });
+  magCharts = [];
+}
+
+function generateMagazineReport() {
+  if (!schoolAnalyticsRows.length) {
+    return showMsg("magStatusMsg", "ডেটা এখনো লোড হয়নি। অনুগ্রহ করে একটু অপেক্ষা করুন।", "error");
+  }
+  const scope = document.getElementById("magScopeSelect").value;
+  const titleText = document.getElementById("magReportTitle").value.trim() || "ACADEMIC PERFORMANCE REPORT";
+  const dateText = msFormatDateDisplay(document.getElementById("magReportDate").value || getKolkataDateISO());
+  const principalNote = document.getElementById("magPrincipalNote").value.trim();
+
+  const rows = scope === "ALL"
+    ? schoolAnalyticsRows.slice()
+    : schoolAnalyticsRows.filter(r => r.className === scope);
+
+  if (!rows.length) {
+    return showMsg("magStatusMsg", "এই Scope-এ কোনো ছাত্রছাত্রী নেই।", "error");
+  }
+
+  destroyMagCharts();
+
+  const scopeLabel = scope === "ALL" ? "Whole School (LKG to Class 7)" : classLabelText(scope);
+  const totalStu = rows.length;
+  const passed = rows.filter(r => r.status === "Passed").length;
+  const failed = totalStu - passed;
+  const passRate = totalStu ? ((passed / totalStu) * 100).toFixed(1) : "0.0";
+  const avgPct = totalStu ? (rows.reduce((s, r) => s + Number(r.percentage || 0), 0) / totalStu).toFixed(2) : "0.00";
+  const ranked = computeCombinedDenseRank(rows);
+  const topStudent = ranked[0];
+
+  // Grade Distribution
+  const gradeOrder = ["AA", "A+", "A", "B+", "B", "C", "D"];
+  const gradeCounts = { "AA": 0, "A+": 0, "A": 0, "B+": 0, "B": 0, "C": 0, "D": 0 };
+  rows.forEach(r => { if (gradeCounts[r.grade] !== undefined) gradeCounts[r.grade]++; });
+
+  // Class-wise stats (for Whole School)
+  const clsStats = CLASSES.map(cn => {
+    const cr = rows.filter(r => r.className === cn);
+    if (!cr.length) return null;
+    const pCnt = cr.filter(r => r.status === "Passed").length;
+    const aPct = cr.reduce((s, r) => s + Number(r.percentage || 0), 0) / cr.length;
+    const high = Math.max(...cr.map(r => Number(r.percentage || 0)));
+    return { className: cn, count: cr.length, passed: pCnt, failed: cr.length - pCnt, passRate: ((pCnt / cr.length) * 100).toFixed(1), avgPct: Number(aPct.toFixed(1)), highPct: high.toFixed(1) };
+  }).filter(Boolean);
+
+  // Subject-wise stats
+  const subMap = {};
+  rows.forEach(r => {
+    (r.subjects || []).forEach(s => {
+      if (!subMap[s.subject]) subMap[s.subject] = { subject: s.subject, pctSum: 0, count: 0, pass: 0, high: 0 };
+      const p = s.fullMarks > 0 ? (Number(s.marks || 0) / s.fullMarks) * 100 : 0;
+      subMap[s.subject].pctSum += p;
+      subMap[s.subject].count += 1;
+      if (p >= 25) subMap[s.subject].pass += 1;
+      if (p > subMap[s.subject].high) subMap[s.subject].high = p;
+    });
+  });
+  const subStats = Object.values(subMap).map(x => ({
+    subject: x.subject,
+    avgPct: Number((x.pctSum / x.count).toFixed(1)),
+    passRate: Number(((x.pass / x.count) * 100).toFixed(1)),
+    highPct: Number(x.high.toFixed(1)),
+    count: x.count
+  })).sort((a, b) => b.avgPct - a.avgPct);
+
+  const strongestSubs = subStats.slice(0, 3);
+  const weakestSubs = subStats.slice(-3).reverse();
+
+  // Top 10 Performers
+  const top10 = ranked.slice(0, 10);
+
+  // Students Needing Special Attention (lowest 12 or < 45%)
+  const attentionCandidates = ranked.slice().reverse().filter(r => Number(r.percentage) < 45);
+  const remedialList = (attentionCandidates.length ? attentionCandidates : ranked.slice(-10).reverse()).slice(0, 12).map(r => {
+    const weakSubNames = (r.subjects || [])
+      .map(s => ({ name: s.subject, pct: s.fullMarks > 0 ? (Number(s.marks || 0) / s.fullMarks) * 100 : 0 }))
+      .sort((a, b) => a.pct - b.pct)
+      .slice(0, 2)
+      .map(x => `${x.name} (${x.pct.toFixed(0)}%)`)
+      .join(", ");
+    return Object.assign({}, r, { weakSubNames });
+  });
+
+  const rightSigImgHtml = msRightSigUrl
+    ? `<img src="${msRightSigUrl}" alt="Signature" style="max-height:44px;max-width:150px;object-fit:contain;display:block;margin:0 auto 2px">`
+    : `<div style="height:28px"></div>`;
+
+  const wrap = document.getElementById("magReportWrap");
+  wrap.innerHTML = `
+    <!-- ==================== MAGAZINE PAGE 1: EXECUTIVE OVERVIEW ==================== -->
+    <div class="mag-page">
+      <div class="mag-banner">
+        <img src="${msLogoUrl}" alt="Logo" crossorigin="anonymous">
+        <div class="mag-banner-text">
+          <div class="mag-eyebrow">${esc(msConfig.schoolName)}</div>
+          <div class="mag-title">${esc(titleText)}</div>
+          <div class="mag-sub">${esc(TERM_META[currentTerm].full)} &nbsp;|&nbsp; Scope: ${esc(scopeLabel)} &nbsp;|&nbsp; Date: ${esc(dateText)}</div>
+        </div>
+      </div>
+
+      <div class="mag-kpi-grid">
+        <div class="mag-kpi"><div class="v">${totalStu}</div><div class="k">Total Students</div></div>
+        <div class="mag-kpi green"><div class="v">${passRate}%</div><div class="k">Pass Rate (${passed}/${totalStu})</div></div>
+        <div class="mag-kpi amber"><div class="v">${avgPct}%</div><div class="k">Overall Average</div></div>
+        <div class="mag-kpi purple"><div class="v">${topStudent ? topStudent.percentage + "%" : "—"}</div><div class="k">Highest Score (${topStudent ? esc(topStudent.grade) : ""})</div></div>
+      </div>
+
+      <div class="mag-section-head">1. Visual Performance Dashboard</div>
+      <div class="mag-chart-row">
+        <div class="mag-chart-card">
+          <h4>${scope === "ALL" ? "Class-wise Average Percentage (%)" : "Subject-wise Average Percentage (%)"}</h4>
+          <div class="mag-chart-box"><canvas id="magChartMain"></canvas></div>
+        </div>
+        <div class="mag-chart-card">
+          <h4>Grade Distribution (AA to D)</h4>
+          <div class="mag-chart-box"><canvas id="magChartGrade"></canvas></div>
+        </div>
+      </div>
+
+      <div class="mag-section-head">2. ${scope === "ALL" ? "Class-wise Performance Breakdown" : "Grade-wise Student Distribution"}</div>
+      ${scope === "ALL" ? `
+        <table class="mag-table">
+          <thead><tr><th>Class</th><th>Students</th><th>Passed</th><th>Failed</th><th>Pass Rate</th><th>Average %</th><th>Highest %</th></tr></thead>
+          <tbody>
+            ${clsStats.map(c => `<tr>
+              <td class="tl">${classLabelText(c.className)}</td><td>${c.count}</td><td>${c.passed}</td><td>${c.failed}</td>
+              <td><strong>${c.passRate}%</strong></td><td><strong>${c.avgPct}%</strong></td><td>${c.highPct}%</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      ` : `
+        <table class="mag-table">
+          <thead><tr><th>Grade</th><th>AA (90-100%)</th><th>A+ (80-89%)</th><th>A (60-79%)</th><th>B+ (45-59%)</th><th>B (35-44%)</th><th>C (25-34%)</th><th>D (&lt;25%)</th></tr></thead>
+          <tbody><tr>
+            <td class="tl">Students</td>
+            ${gradeOrder.map(g => `<td><strong>${gradeCounts[g]}</strong></td>`).join("")}
+          </tr></tbody>
+        </table>
+      `}
+
+      <div class="mag-callout">
+        <strong>Executive Highlight:</strong> Out of <strong>${totalStu}</strong> students evaluated in ${esc(scopeLabel)},
+        <strong>${passed}</strong> passed (${passRate}% pass rate) with an overall average of <strong>${avgPct}%</strong>.
+        Top academic grades (AA &amp; A+) were achieved by <strong>${gradeCounts["AA"] + gradeCounts["A+"]}</strong> students.
+        ${topStudent ? `Highest achiever: <strong>${esc(topStudent.name)}</strong> (${classLabelText(topStudent.className)}, ${topStudent.total}/${topStudent.fullMarks} — ${topStudent.percentage}%).` : ""}
+      </div>
+
+      <div class="mag-page-footer">
+        <span>${esc(msConfig.schoolName)}</span>
+        <span>Page 1 of 3 — Executive Overview</span>
+      </div>
+    </div>
+
+    <!-- ==================== MAGAZINE PAGE 2: SUBJECT ANALYSIS & HONOR ROLL ==================== -->
+    <div class="mag-page">
+      <div class="mag-section-head" style="margin-top:0">3. Subject-wise Academic Strength &amp; Weakness Analysis</div>
+      <div class="mag-chart-card" style="margin-bottom:10px">
+        <h4>Subject-wise Average Score (%) — Ranked Highest to Lowest</h4>
+        <div class="mag-chart-box" style="height:155px"><canvas id="magChartSubject"></canvas></div>
+      </div>
+
+      <table class="mag-table">
+        <thead><tr><th>Subject</th><th>Students</th><th>Average %</th><th>Highest %</th><th>Pass Rate</th><th>Academic Status</th></tr></thead>
+        <tbody>
+          ${subStats.slice(0, 10).map(s => `<tr>
+            <td class="tl">${esc(s.subject)}</td><td>${s.count}</td><td><strong>${s.avgPct}%</strong></td>
+            <td>${s.highPct}%</td><td>${s.passRate}%</td>
+            <td>${s.avgPct >= 70 ? "Strong" : (s.avgPct >= 50 ? "Satisfactory" : "Needs Focus")}</td>
+          </tr>`).join("")}
+        </tbody>
+      </table>
+
+      <div class="mag-section-head">4. Top Performers — Academic Honor Roll (Top ${top10.length})</div>
+      <table class="mag-table">
+        <thead><tr><th>Rank</th><th>Student ID</th><th>Student Name</th><th>Class</th><th>Total</th><th>Percentage</th><th>Grade</th></tr></thead>
+        <tbody>
+          ${top10.map(r => `<tr>
+            <td><strong>#${r.schoolRank}</strong></td><td>${esc(r.studentId)}</td><td class="tl">${esc(r.name)}</td>
+            <td>${esc(r.className)}</td><td>${r.total} / ${r.fullMarks}</td><td><strong>${r.percentage}%</strong></td><td><strong>${esc(r.grade)}</strong></td>
+          </tr>`).join("")}
+        </tbody>
+      </table>
+
+      <div class="mag-page-footer">
+        <span>${esc(msConfig.schoolName)}</span>
+        <span>Page 2 of 3 — Subject Analysis &amp; Honor Roll</span>
+      </div>
+    </div>
+
+    <!-- ==================== MAGAZINE PAGE 3: REMEDIAL FOCUS & RECOMMENDATIONS ==================== -->
+    <div class="mag-page">
+      <div class="mag-section-head" style="margin-top:0">5. Students Needing Special Attention &amp; Remedial Support</div>
+      <p style="font-size:10.5px;color:#475569;margin:0 0 8px">Students scoring below 45% (or lowest performers in this cohort) with their two weakest subjects identified for targeted coaching:</p>
+      <table class="mag-table">
+        <thead><tr><th>ID</th><th>Student Name</th><th>Class</th><th>Total</th><th>%</th><th>Grade</th><th>Weakest Subjects (Focus Areas)</th></tr></thead>
+        <tbody>
+          ${remedialList.map(r => `<tr>
+            <td>${esc(r.studentId)}</td><td class="tl">${esc(r.name)}</td><td>${esc(r.className)}</td>
+            <td>${r.total}/${r.fullMarks}</td><td><strong>${r.percentage}%</strong></td><td><strong>${esc(r.grade)}</strong></td>
+            <td class="tl" style="color:#b91c1c">${esc(r.weakSubNames)}</td>
+          </tr>`).join("")}
+        </tbody>
+      </table>
+
+      <div class="mag-section-head">6. Actionable Subject-wise Recommendations</div>
+      <div class="mag-callout">
+        <strong>Strongest Performing Subjects:</strong> ${strongestSubs.map(s => `${esc(s.subject)} (${s.avgPct}%)`).join(", ") || "—"}. Maintain current teaching rigor and encourage top students for scholarship/olympiad readiness.
+      </div>
+      <div class="mag-callout warn">
+        <strong>Priority Focus Subjects:</strong> ${weakestSubs.map(s => `${esc(s.subject)} (${s.avgPct}%)`).join(", ") || "—"}. Recommended actions: weekly remedial practice sheets, small-group revision for students below 45%, and monthly parent-teacher progress reviews.
+      </div>
+
+      <div class="mag-section-head">7. Headmaster / Principal's Remarks</div>
+      <div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;background:#f8fafc;font-size:11px;line-height:1.5;min-height:56px">
+        ${esc(principalNote)}
+      </div>
+
+      <div style="margin-top:auto;padding-top:18px;display:flex;justify-content:space-between;align-items:flex-end">
+        <div style="font-size:11px">
+          <strong>Report Published:</strong> ${esc(dateText)}<br>
+          <span style="color:#64748b">${esc(msConfig.address)}</span>
+        </div>
+        <div style="text-align:center;min-width:170px">
+          ${rightSigImgHtml}
+          <div style="border-top:1.5px solid #0f172a;padding-top:4px;font-size:11.5px;font-weight:700">${esc(msConfig.rightSig)}</div>
+        </div>
+      </div>
+
+      <div class="mag-page-footer" style="margin-top:12px">
+        <span>${esc(msConfig.schoolName)}</span>
+        <span>Page 3 of 3 — Remedial Action Plan &amp; Sign-off</span>
+      </div>
+    </div>
+  `;
+
+  document.getElementById("magPreviewContainer").classList.remove("hidden");
+  document.getElementById("magPrintBtn").disabled = false;
+
+  // Render crisp Chart.js charts (animation: false so instant PDF print is razor-sharp)
+  if (typeof Chart !== "undefined") {
+    const mainLabels = scope === "ALL" ? clsStats.map(c => classLabelText(c.className)) : subStats.map(s => s.subject);
+    const mainData = scope === "ALL" ? clsStats.map(c => c.avgPct) : subStats.map(s => s.avgPct);
+
+    magCharts.push(new Chart(document.getElementById("magChartMain"), {
+      type: "bar",
+      data: {
+        labels: mainLabels,
+        datasets: [{ label: "Average %", data: mainData, backgroundColor: "#2563eb", borderRadius: 4 }]
+      },
+      options: {
+        animation: false, responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, max: 100, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 9.5 } } } }
+      }
+    }));
+
+    magCharts.push(new Chart(document.getElementById("magChartGrade"), {
+      type: "doughnut",
+      data: {
+        labels: gradeOrder,
+        datasets: [{
+          data: gradeOrder.map(g => gradeCounts[g]),
+          backgroundColor: ["#059669", "#10b981", "#2563eb", "#60a5fa", "#f59e0b", "#f97316", "#dc2626"]
+        }]
+      },
+      options: {
+        animation: false, responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: "right", labels: { boxWidth: 10, font: { size: 9.5 } } } }
+      }
+    }));
+
+    const subSlice = subStats.slice(0, 12);
+    magCharts.push(new Chart(document.getElementById("magChartSubject"), {
+      type: "bar",
+      data: {
+        labels: subSlice.map(s => s.subject),
+        datasets: [{
+          label: "Avg %",
+          data: subSlice.map(s => s.avgPct),
+          backgroundColor: subSlice.map(s => s.avgPct >= 70 ? "#059669" : (s.avgPct >= 50 ? "#2563eb" : "#d97706")),
+          borderRadius: 4
+        }]
+      },
+      options: {
+        animation: false, responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, max: 100, ticks: { font: { size: 9.5 } } }, x: { ticks: { font: { size: 9 } } } }
+      }
+    }));
+  }
+
+  showMsg("magStatusMsg", `✓ 3-পেজের Magazine Academic Performance Report (${esc(scopeLabel)}) প্রস্তুত! এখন <strong>🖨️ Print / Save Magazine PDF</strong> বাটনে ক্লিক করুন।`, "success");
+}
+
+function printMagazineReport() {
+  document.body.classList.add("print-magazine");
+  const cleanup = () => document.body.classList.remove("print-magazine");
+  window.addEventListener("afterprint", cleanup, { once: true });
+  setTimeout(() => { window.print(); }, 120);
 }
 
 // ============================================================
@@ -365,7 +841,7 @@ async function classChanged() {
       return;
     }
     subSel.innerHTML = '<option value="">-- Select Subject --</option>' +
-      subs.map(s => `<option value="${esc(s.subject)}">${esc(s.subject)} (${s.subjectType})</option>`).join("");
+      subs.map(s => `<option value="${esc(s.subject)}">${esc(s.subject)} (${s.subjectType === "Core" ? "Main" : "Optional"})</option>`).join("");
     if (subs.length === 1) {
       subSel.value = subs[0].subject;
       subjectChanged();
@@ -392,7 +868,7 @@ async function subjectChanged() {
     currentMarksEntryData = res;
     document.getElementById("teacherInput").value = res.teacher || (currentUser ? currentUser.displayName : "");
     document.getElementById("marksFullInfo").innerHTML =
-      `Full Marks: <strong>${res.fullMarks}</strong> | Type: <span class="badge ${res.subjectType === "Core" ? "badge-core" : "badge-opt"}">${res.subjectType}</span> | Total Students: <strong>${res.students.length}</strong>`;
+      `Full Marks: <strong>${res.fullMarks}</strong> | Type: <span class="badge ${res.subjectType === "Core" ? "badge-core" : "badge-opt"}">${res.subjectType === "Core" ? "Main" : "Optional"}</span> | Total Students: <strong>${res.students.length}</strong>`;
 
     if (!res.students.length) {
       area.innerHTML = '<p class="message">এই ক্লাসে কোনো ছাত্রছাত্রী নেই।</p>';
@@ -454,7 +930,7 @@ async function submitMarks() {
 }
 
 // ============================================================
-// 3. MASTER RESULT (T1, T2, T3, ANNUAL)
+// 3. MASTER RESULT (T1, T2, T3, ANNUAL — ZERO PENDING)
 // ============================================================
 
 async function loadMasterResult() {
@@ -488,16 +964,16 @@ function renderMasterResultTable(rows) {
     return;
   }
   const html = rows.map(r => {
-    const statusCls = r.status === "Passed" ? "badge-pass" : (r.status === "Failed" ? "badge-fail" : "badge-pending");
+    const statusCls = r.status === "Passed" ? "badge-pass" : "badge-fail";
     return `
       <tr onclick="showStudentDetail('${esc(r.studentId)}')" style="cursor:pointer">
         <td>${esc(r.studentId)}</td>
         <td>${r.roll}</td>
         <td class="left">${esc(r.name)}</td>
         <td>${esc(r.className)}</td>
-        <td><strong>${r.total === "" ? "Pending" : r.total}</strong></td>
+        <td><strong>${r.total}</strong></td>
         <td>${r.fullMarks}</td>
-        <td>${r.percentage === "" ? "Pending" : r.percentage + "%"}</td>
+        <td>${r.percentage}%</td>
         <td><strong>${esc(r.grade)}</strong></td>
         <td><span class="badge ${statusCls}">${esc(r.status)}</span></td>
         <td><strong>${esc(r.rank)}</strong></td>
@@ -510,7 +986,7 @@ function renderMasterResultTable(rows) {
       <table class="result-table">
         <thead><tr>
           <th>Student ID</th><th>Roll</th><th>Student Name</th><th>Class</th>
-          <th>Total (Core)</th><th>Full Marks</th><th>Percentage</th><th>Grade</th><th>Status</th><th>Rank</th>
+          <th>Total (Main)</th><th>Full Marks</th><th>Percentage</th><th>Grade</th><th>Status</th><th>Rank</th>
         </tr></thead>
         <tbody>${html}</tbody>
       </table>
@@ -532,30 +1008,39 @@ function showStudentDetail(sid) {
   if (isAnnual) {
     subTable = `
       <div class="table-wrapper"><table class="result-table" style="min-width:520px">
-        <thead><tr><th>Core Subject</th><th>1st Term (50)</th><th>2nd Term (50)</th><th>3rd Term (100)</th><th>Annual (200)</th><th>Grade</th></tr></thead>
-        <tbody>${stu.subjects.map(s => `
-          <tr>
-            <td class="left">${esc(s.subject)}</td>
-            <td>${s.t1Marks === null ? '<span class="badge badge-pending">Pending</span>' : s.t1Marks}</td>
-            <td>${s.t2Marks === null ? '<span class="badge badge-pending">Pending</span>' : s.t2Marks}</td>
-            <td>${s.t3Marks === null ? '<span class="badge badge-pending">Pending</span>' : s.t3Marks}</td>
-            <td><strong>${s.marks === null ? "Pending" : s.marks}</strong></td>
-            <td>${esc(s.grade)}</td>
-          </tr>`).join("")}
+        <thead><tr><th>Main Subject</th><th>1st Term (50)</th><th>2nd Term (50)</th><th>Final (100)</th><th>Annual (200)</th><th>Grade</th></tr></thead>
+        <tbody>
+          ${stu.subjects.map(s => `
+            <tr>
+              <td class="left">${esc(s.subject)}</td>
+              <td>${fmtMark(s.t1Marks, s.t1Full, s.t1Missing)}</td>
+              <td>${fmtMark(s.t2Marks, s.t2Full, s.t2Missing)}</td>
+              <td>${fmtMark(s.t3Marks, s.t3Full, s.t3Missing)}</td>
+              <td><strong>${s.marks}</strong></td>
+              <td><strong>${esc(s.grade)}</strong></td>
+            </tr>`).join("")}
+          <tr style="background:#f1f5f9;font-weight:700">
+            <td class="left">TOTAL MARKS</td>
+            <td>${stu.t1Total}</td><td>${stu.t2Total}</td><td>${stu.t3Total}</td><td>${stu.total}</td><td>${esc(stu.grade)}</td>
+          </tr>
         </tbody>
       </table></div>
     `;
   } else {
     subTable = `
       <div class="table-wrapper"><table class="result-table" style="min-width:420px">
-        <thead><tr><th>Core Subject</th><th>Full Marks</th><th>Obtained Marks</th><th>Grade</th></tr></thead>
-        <tbody>${stu.subjects.map(s => `
-          <tr>
-            <td class="left">${esc(s.subject)}</td>
-            <td>${s.fullMarks}</td>
-            <td><strong>${s.marks === null ? '<span class="badge badge-pending">Pending</span>' : s.marks}</strong></td>
-            <td>${esc(s.grade)}</td>
-          </tr>`).join("")}
+        <thead><tr><th>Main Subject</th><th>Full Marks</th><th>Obtained Marks</th><th>Grade</th></tr></thead>
+        <tbody>
+          ${stu.subjects.map(s => `
+            <tr>
+              <td class="left">${esc(s.subject)}</td>
+              <td>${s.fullMarks}</td>
+              <td><strong>${fmtMark(s.marks, s.fullMarks, s.isMissing)}</strong></td>
+              <td><strong>${esc(s.grade)}</strong></td>
+            </tr>`).join("")}
+          <tr style="background:#f1f5f9;font-weight:700">
+            <td class="left">TOTAL MARKS</td><td>${stu.fullMarks}</td><td>${stu.total}</td><td>${esc(stu.grade)}</td>
+          </tr>
         </tbody>
       </table></div>
     `;
@@ -569,7 +1054,7 @@ function showStudentDetail(sid) {
         <div class="table-wrapper" style="margin-top:6px"><table class="result-table" style="min-width:420px">
           <thead><tr><th>Optional Subject</th><th>Full Marks</th><th>Obtained</th><th>Grade</th></tr></thead>
           <tbody>${stu.optionalSubjects.map(s => `
-            <tr><td class="left">${esc(s.subject)}</td><td>${s.fullMarks}</td><td>${s.marks === null ? "-" : s.marks}</td><td>${esc(s.grade)}</td></tr>
+            <tr><td class="left">${esc(s.subject)}</td><td>${s.fullMarks}</td><td>${fmtMark(s.marks, s.fullMarks, s.isMissing)}</td><td>${esc(s.grade)}</td></tr>
           `).join("")}</tbody>
         </table></div>
       </div>
@@ -596,7 +1081,7 @@ async function openEditStudentMarks(sid) {
       `Edit ${TERM_META[currentTerm].short} Marks — ${res.student.name} (${res.student.studentId})`;
     document.getElementById("marksEditBody").innerHTML = res.subjects.map(s => `
       <div class="student-row">
-        <div class="name">${esc(s.subject)} <span class="badge ${s.subjectType === "Core" ? "badge-core" : "badge-opt"}">${s.subjectType}</span></div>
+        <div class="name">${esc(s.subject)} <span class="badge ${s.subjectType === "Core" ? "badge-core" : "badge-opt"}">${s.subjectType === "Core" ? "Main" : "Optional"}</span></div>
         <div style="font-size:12px;color:#6b7280">Max ${s.fullMarks}</div>
         <input class="marks edit-stu-mark" type="number" min="0" max="${s.fullMarks}" step="0.5"
           data-sub="${esc(s.subject)}" data-fm="${s.fullMarks}" value="${s.marks !== "" ? esc(s.marks) : ""}">
@@ -637,7 +1122,7 @@ async function saveStudentMarks() {
 }
 
 // ============================================================
-// 4. RANK LIST & RANK LIST PDF
+// 4. CLASS RANK LIST & FULL-PAGE RANK LIST PDF (DENSE RANK)
 // ============================================================
 
 async function loadRankList() {
@@ -661,9 +1146,9 @@ async function loadRankList() {
         <td>${r.roll}</td>
         <td class="left">${esc(r.name)}</td>
         <td>${esc(r.className)}</td>
-        <td><strong>${r.total === "" ? "Pending" : r.total}</strong></td>
+        <td><strong>${r.total}</strong></td>
         <td>${r.fullMarks}</td>
-        <td>${r.percentage === "" ? "Pending" : r.percentage + "%"}</td>
+        <td>${r.percentage}%</td>
         <td><strong>${esc(r.grade)}</strong></td>
       </tr>
     `).join("");
@@ -683,7 +1168,7 @@ async function generateRankPDF() {
   const pubDate = document.getElementById("rankPublishDate").value;
   if (!cls) return showMsg("rankPdfMessage", "প্রথমে Class নির্বাচন করুন।", "error");
   if (!pubDate) return showMsg("rankPdfMessage", "Result Publish Date দিন।", "error");
-  showMsg("rankPdfMessage", "Rank List PDF তৈরি হচ্ছে...", "message");
+  showMsg("rankPdfMessage", "Full-Page Rank List PDF তৈরি হচ্ছে...", "message");
   try {
     const res = await api("generateRankListPDF", { term: currentTerm, className: cls, publishDate: pubDate });
     showMsg("rankPdfMessage", `✓ PDF তৈরি হয়েছে: <a href="${esc(res.downloadUrl)}" target="_blank">Download ${esc(res.fileName)}</a>`, "success");
@@ -693,70 +1178,203 @@ async function generateRankPDF() {
 }
 
 // ============================================================
-// 5. MARKSHEET STUDIO — BROWSER-SIDE A4 DESIGNER, QR, PRINT & PDF (0% SERVER LOAD)
+// 5. MARKSHEET PRO STUDIO (V3 — PERSISTENT, CURVED TITLE, FULL LAYOUT, DIGITAL SIGS)
 // ============================================================
 
-const MS_CFG_KEY = "rfzges_ms_studio_cfg_v1";
+const MS_CFG_KEY = "rfzges_ms_studio_cfg_v3";
 const MS_LOGO_KEY = "rfzges_ms_studio_logo_v1";
+const MS_SIG_L_KEY = "rfzges_ms_studio_sig_left_v1";
+const MS_SIG_R_KEY = "rfzges_ms_studio_sig_right_v1";
 const DEFAULT_DRIVE_LOGO = "https://drive.google.com/thumbnail?id=1ytKJFi8EoqkQdm1Qm8ODOBEAr726CkgH&sz=w256";
 
 const MS_DEFAULT_CFG = {
+  // Header & Colors
+  titleMode: "normal",
+  borderStyle: "stripe",
+  bgColor: "#ffffff",
+  schoolColor: "#111827",
+  titleColor: "#1d4ed8",
+  schoolFont: 27,
+  curveArc: 55,
+  titleSpacing: 0.5,
+  titleY: 0,
+  wmOpacity: 12,
+  logoSize: 62,
+  // Editable Texts & Labels
   schoolName: "RANGAIPUR FATEMATUZ ZOHRA GIRLS EDUCATION SOCIETY",
   address: "VILL- RANGAIPUR, P.O- B. DAULATPUR, HARISHCHANDRAPUR, MALDA, PIN- 732125",
   diseReg: "SCHOOL DISE CODE :- 19060210303   REG. NO.:- S/1L/34608",
   mobile: "Mobile No:- 7001827908, 9733570608, 7076286055",
-  leftSig: "Exam In-charge",
+  docTitle: "",
+  examSubtitle: "",
+  marksFormat: "obtained", // "obtained" | "slash"
+  lblSubject: "MAIN SUBJECT",
+  lblT1: "1ST TERM (50)",
+  lblT2: "2ND TERM (50)",
+  lblT3: "FINAL (100)",
+  lblAnnual: "ANNUAL (200)",
+  lblGrade: "GRADE",
+  lblTotalRow: "TOTAL MARKS",
+  lblOptHead: "OPTIONAL / EXTRA SUBJECTS (NOT INCLUDED IN MAIN TOTAL, PERCENTAGE OR RANK)",
+  // Signatures & Toggles
+  leftSig: "Exam Controller",
   rightSig: "Signature of the Headmaster",
-  borderStyle: "stripe",
-  titleColor: "#1d4ed8",
-  wmOpacity: 12,
-  schoolFont: 28,
-  tableFont: 13,
+  showLeftSig: true,
+  showRightSig: true,
+  showPubDate: true,
+  sigHeight: 42,
   showQR: true,
-  showScale: true
+  showScale: true,
+  showTotalRow: true,
+  // Per-Section Layout Controls
+  pagePad: 7,
+  topY: 0,
+  boxSize: 86,
+  infoY: 0,
+  infoW: 100,
+  infoPad: 6,
+  infoFont: 13.5,
+  mainY: 0,
+  mainW: 100,
+  mainPad: 5,
+  tableFont: 13,
+  optY: 0,
+  optW: 100,
+  optPad: 4,
+  optFont: 12,
+  sumY: 0,
+  sumW: 100,
+  sumFont: 13.5,
+  scaleFont: 9.5,
+  footY: 0,
+  footFont: 13
 };
 
 let msConfig = loadMsConfig();
 let msLogoUrl = localStorage.getItem(MS_LOGO_KEY) || DEFAULT_DRIVE_LOGO;
+let msLeftSigUrl = localStorage.getItem(MS_SIG_L_KEY) || "";
+let msRightSigUrl = localStorage.getItem(MS_SIG_R_KEY) || "";
 let msLoadedStudents = [];
 let msLastPayload = null;
 
 function loadMsConfig() {
   try {
-    const saved = JSON.parse(localStorage.getItem(MS_CFG_KEY) || "{}");
+    const saved = JSON.parse(localStorage.getItem(MS_CFG_KEY) || localStorage.getItem("rfzges_ms_studio_cfg_v1") || "{}");
     return Object.assign({}, MS_DEFAULT_CFG, saved);
   } catch (e) {
     return Object.assign({}, MS_DEFAULT_CFG);
   }
 }
 
+function msSwitchTab(tabId, btn) {
+  document.querySelectorAll(".studio-tab").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".studio-tab-body").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  const target = document.getElementById(tabId);
+  if (target) target.classList.add("active");
+}
+
 function msApplyCssVars() {
   const r = document.documentElement.style;
-  r.setProperty("--ms-school-font", msConfig.schoolFont + "px");
-  r.setProperty("--ms-table-font", msConfig.tableFont + "px");
-  r.setProperty("--ms-wm-opacity", (msConfig.wmOpacity / 100).toFixed(2));
-  r.setProperty("--ms-title-color", msConfig.titleColor);
+  const c = msConfig;
+  r.setProperty("--ms-bg-color", c.bgColor);
+  r.setProperty("--ms-school-color", c.schoolColor);
+  r.setProperty("--ms-title-color", c.titleColor);
+  r.setProperty("--ms-school-font", c.schoolFont + "px");
+  r.setProperty("--ms-title-spacing", c.titleSpacing + "px");
+  r.setProperty("--ms-title-y", c.titleY + "px");
+  r.setProperty("--ms-logo-size", c.logoSize + "px");
+  r.setProperty("--ms-wm-opacity", (c.wmOpacity / 100).toFixed(2));
+  r.setProperty("--ms-page-pad", c.pagePad + "mm");
+  r.setProperty("--ms-top-y", c.topY + "px");
+  r.setProperty("--ms-box-size", c.boxSize + "px");
+  r.setProperty("--ms-info-y", c.infoY + "px");
+  r.setProperty("--ms-info-w", c.infoW + "%");
+  r.setProperty("--ms-info-pad", c.infoPad + "px");
+  r.setProperty("--ms-info-font", c.infoFont + "px");
+  r.setProperty("--ms-main-y", c.mainY + "px");
+  r.setProperty("--ms-main-w", c.mainW + "%");
+  r.setProperty("--ms-main-pad", c.mainPad + "px");
+  r.setProperty("--ms-table-font", c.tableFont + "px");
+  r.setProperty("--ms-opt-y", c.optY + "px");
+  r.setProperty("--ms-opt-w", c.optW + "%");
+  r.setProperty("--ms-opt-pad", c.optPad + "px");
+  r.setProperty("--ms-opt-font", c.optFont + "px");
+  r.setProperty("--ms-sum-y", c.sumY + "px");
+  r.setProperty("--ms-sum-w", c.sumW + "%");
+  r.setProperty("--ms-sum-font", c.sumFont + "px");
+  r.setProperty("--ms-scale-font", c.scaleFont + "px");
+  r.setProperty("--ms-foot-y", c.footY + "px");
+  r.setProperty("--ms-foot-font", c.footFont + "px");
+  r.setProperty("--ms-sig-height", c.sigHeight + "px");
 }
 
 function msSyncDesignerInputs() {
+  const c = msConfig;
   const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
   const setC = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
-  setV("msBorderStyle", msConfig.borderStyle);
-  setV("msTitleColor", msConfig.titleColor);
-  setV("msCfgName", msConfig.schoolName);
-  setV("msCfgAddress", msConfig.address);
-  setV("msCfgDise", msConfig.diseReg);
-  setV("msCfgMobile", msConfig.mobile);
-  setV("msCfgLeftSig", msConfig.leftSig);
-  setV("msCfgRightSig", msConfig.rightSig);
-  setV("msWmOpacity", msConfig.wmOpacity);
-  setV("msSchoolFont", msConfig.schoolFont);
-  setV("msTableFont", msConfig.tableFont);
-  setC("msShowQR", msConfig.showQR);
-  setC("msShowScale", msConfig.showScale);
-  const wv = document.getElementById("msWmVal"); if (wv) wv.textContent = msConfig.wmOpacity + "%";
-  const sf = document.getElementById("msSchoolFontVal"); if (sf) sf.textContent = msConfig.schoolFont + "px";
-  const tf = document.getElementById("msTableFontVal"); if (tf) tf.textContent = msConfig.tableFont + "px";
+  const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+
+  setV("msTitleMode", c.titleMode);
+  setV("msBorderStyle", c.borderStyle);
+  setV("msBgColor", c.bgColor);
+  setV("msSchoolColor", c.schoolColor);
+  setV("msTitleColor", c.titleColor);
+  setV("msSchoolFont", c.schoolFont); setT("msSchoolFontVal", c.schoolFont + "px");
+  setV("msCurveArc", c.curveArc); setT("msCurveArcVal", c.curveArc + "px");
+  setV("msTitleSpacing", c.titleSpacing); setT("msTitleSpacingVal", c.titleSpacing + "px");
+  setV("msTitleY", c.titleY); setT("msTitleYVal", c.titleY + "px");
+  setV("msWmOpacity", c.wmOpacity); setT("msWmVal", c.wmOpacity + "%");
+  setV("msLogoSize", c.logoSize); setT("msLogoSizeVal", c.logoSize + "px");
+
+  setV("msCfgName", c.schoolName);
+  setV("msCfgAddress", c.address);
+  setV("msCfgDise", c.diseReg);
+  setV("msCfgMobile", c.mobile);
+  setV("msCfgDocTitle", c.docTitle);
+  setV("msCfgExamSub", c.examSubtitle);
+  setV("msMarksFormat", c.marksFormat);
+  setV("msLblSubject", c.lblSubject);
+  setV("msLblT1", c.lblT1);
+  setV("msLblT2", c.lblT2);
+  setV("msLblT3", c.lblT3);
+  setV("msLblAnnual", c.lblAnnual);
+  setV("msLblGrade", c.lblGrade);
+  setV("msLblTotalRow", c.lblTotalRow);
+  setV("msLblOptHead", c.lblOptHead);
+
+  setV("msCfgLeftSig", c.leftSig);
+  setV("msCfgRightSig", c.rightSig);
+  setC("msShowLeftSig", c.showLeftSig);
+  setC("msShowRightSig", c.showRightSig);
+  setC("msShowPubDate", c.showPubDate);
+  setV("msSigHeight", c.sigHeight); setT("msSigHeightVal", c.sigHeight + "px");
+  setC("msShowQR", c.showQR);
+  setC("msShowScale", c.showScale);
+  setC("msShowTotalRow", c.showTotalRow);
+
+  setV("msPagePad", c.pagePad); setT("msPagePadVal", c.pagePad + "mm");
+  setV("msTopY", c.topY); setT("msTopYVal", c.topY + "px");
+  setV("msBoxSize", c.boxSize); setT("msBoxSizeVal", c.boxSize + "px");
+  setV("msInfoY", c.infoY); setT("msInfoYVal", c.infoY + "px");
+  setV("msInfoW", c.infoW); setT("msInfoWVal", c.infoW + "%");
+  setV("msInfoPad", c.infoPad); setT("msInfoPadVal", c.infoPad + "px");
+  setV("msInfoFont", c.infoFont); setT("msInfoFontVal", c.infoFont + "px");
+  setV("msMainY", c.mainY); setT("msMainYVal", c.mainY + "px");
+  setV("msMainW", c.mainW); setT("msMainWVal", c.mainW + "%");
+  setV("msMainPad", c.mainPad); setT("msMainPadVal", c.mainPad + "px");
+  setV("msTableFont", c.tableFont); setT("msTableFontVal", c.tableFont + "px");
+  setV("msOptY", c.optY); setT("msOptYVal", c.optY + "px");
+  setV("msOptW", c.optW); setT("msOptWVal", c.optW + "%");
+  setV("msOptPad", c.optPad); setT("msOptPadVal", c.optPad + "px");
+  setV("msOptFont", c.optFont); setT("msOptFontVal", c.optFont + "px");
+  setV("msSumY", c.sumY); setT("msSumYVal", c.sumY + "px");
+  setV("msSumW", c.sumW); setT("msSumWVal", c.sumW + "%");
+  setV("msSumFont", c.sumFont); setT("msSumFontVal", c.sumFont + "px");
+  setV("msScaleFont", c.scaleFont); setT("msScaleFontVal", c.scaleFont + "px");
+  setV("msFootY", c.footY); setT("msFootYVal", c.footY + "px");
+  setV("msFootFont", c.footFont); setT("msFootFontVal", c.footFont + "px");
+
   msApplyCssVars();
 }
 
@@ -767,12 +1385,23 @@ function msToggleDesigner() {
 
 function msUpdateCfg(key, val) {
   msConfig[key] = val;
-  localStorage.setItem(MS_CFG_KEY, JSON.stringify(msConfig));
+  try { localStorage.setItem(MS_CFG_KEY, JSON.stringify(msConfig)); } catch (e) {}
   msSyncDesignerInputs();
   if (msLoadedStudents.length) msRenderPreviews();
 }
 
+async function msSaveConfigToCloud() {
+  showMsg("msStatusMsg", "কাস্টমাইজেশন Google Sheet-এ সেভ হচ্ছে...", "message");
+  try {
+    const res = await api("saveStudioConfig", { config: msConfig });
+    showMsg("msStatusMsg", "✓ " + esc(res.message), "success");
+  } catch (err) {
+    showMsg("msStatusMsg", esc(err.message), "error");
+  }
+}
+
 function msResetConfig() {
+  if (!confirm("সব ডিজাইন সেটিংস ডিফল্টে ফিরিয়ে আনতে চান?")) return;
   msConfig = Object.assign({}, MS_DEFAULT_CFG);
   localStorage.removeItem(MS_CFG_KEY);
   msSyncDesignerInputs();
@@ -787,9 +1416,40 @@ function msHandleLogoUpload(ev) {
     msLogoUrl = e.target.result;
     try { localStorage.setItem(MS_LOGO_KEY, msLogoUrl); } catch (err) {}
     if (msLoadedStudents.length) msRenderPreviews();
-    showMsg("msStatusMsg", "✓ স্কুল লোগো আপডেট হয়েছে — সব মার্কশিটে যুক্ত হয়ে গেছে।", "success");
+    showMsg("msStatusMsg", "✓ স্কুল লোগো সেভ হয়েছে — সব মার্কশিট ও রিপোর্টে যুক্ত হয়ে গেছে।", "success");
+    showMsg("magStatusMsg", "✓ স্কুল লোগো আপডেট হয়েছে।", "success");
   };
   reader.readAsDataURL(file);
+}
+
+function msHandleSigUpload(ev, side) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    if (side === "left") {
+      msLeftSigUrl = e.target.result;
+      try { localStorage.setItem(MS_SIG_L_KEY, msLeftSigUrl); } catch (err) {}
+    } else {
+      msRightSigUrl = e.target.result;
+      try { localStorage.setItem(MS_SIG_R_KEY, msRightSigUrl); } catch (err) {}
+    }
+    if (msLoadedStudents.length) msRenderPreviews();
+    showMsg("msStatusMsg", `✓ ${side === "left" ? "Left" : "Right"} Digital Signature সেভ হয়েছে!`, "success");
+    showMsg("magStatusMsg", "✓ Principal Digital Signature আপডেট হয়েছে।", "success");
+  };
+  reader.readAsDataURL(file);
+}
+
+function msClearSig(side) {
+  if (side === "left") {
+    msLeftSigUrl = "";
+    localStorage.removeItem(MS_SIG_L_KEY);
+  } else {
+    msRightSigUrl = "";
+    localStorage.removeItem(MS_SIG_R_KEY);
+  }
+  if (msLoadedStudents.length) msRenderPreviews();
 }
 
 function msFormatDateDisplay(iso) {
@@ -803,12 +1463,12 @@ function msFormatDateDisplay(iso) {
 
 function msPerformanceLabel(grade) {
   const m = { "AA":"Outstanding", "A+":"Excellent", "A":"Very Good", "B+":"Good", "B":"Satisfactory", "C":"Marginal", "D":"Disqualified" };
-  return m[grade] || "Pending";
+  return m[grade] || "Evaluated";
 }
 
 function msSplitSchoolName(str) {
   const t = String(str || "").trim().replace(/\s+/g, " ");
-  if (t.length <= 30 || t.indexOf(" ") < 0) return esc(t);
+  if (t.length <= 32 || t.indexOf(" ") < 0) return esc(t);
   const words = t.split(" ");
   let best = 1, bestDiff = Infinity;
   for (let i = 1; i < words.length; i++) {
@@ -816,6 +1476,41 @@ function msSplitSchoolName(str) {
     if (diff < bestDiff) { bestDiff = diff; best = i; }
   }
   return esc(words.slice(0, best).join(" ")) + "<br>" + esc(words.slice(best).join(" "));
+}
+
+// Smooth Curved / Round Arched SVG School Title — auto-scales viewBox so letters NEVER clip!
+function msRenderCurvedTitleSvg(text, idx) {
+  const t = String(text || "").trim();
+  const arc = Number(msConfig.curveArc) || 0;
+  const fontSize = Math.min(Number(msConfig.schoolFont) || 26, 36);
+  const spacing = Number(msConfig.titleSpacing) || 0;
+  const color = msConfig.schoolColor || "#111827";
+  const pathId = `ms-arc-path-${idx}`;
+
+  const W = 700;
+  const topPad = fontSize + 10;
+  const baseY = topPad + arc;
+  const ctrlY = topPad - arc;
+  const H = Math.max(baseY + 12, fontSize + 24);
+
+  // Auto-fit textLength if very long so characters never clip at edges
+  const approxWidth = t.length * (fontSize * 0.62 + spacing);
+  const maxArcWidth = 650;
+  const adjFont = approxWidth > maxArcWidth ? Math.max(13, (fontSize * maxArcWidth) / approxWidth) : fontSize;
+
+  return `
+    <div class="ms-curved-svg-wrap">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <path id="${pathId}" d="M 24,${baseY} Q ${W / 2},${ctrlY} ${W - 24},${baseY}" fill="none" />
+        </defs>
+        <text fill="${esc(color)}" font-family="'Times New Roman', Times, serif" font-weight="700"
+          font-size="${adjFont.toFixed(1)}" letter-spacing="${spacing}">
+          <textPath href="#${pathId}" startOffset="50%" text-anchor="middle">${esc(t)}</textPath>
+        </text>
+      </svg>
+    </div>
+  `;
 }
 
 async function msLoadMarksheets() {
@@ -854,7 +1549,7 @@ async function msLoadMarksheets() {
     msLastPayload = {
       school: msConfig.schoolName,
       term: currentTerm,
-      termName: TERM_META[currentTerm].full,
+      termName: msConfig.examSubtitle || TERM_META[currentTerm].full,
       publishDate: msFormatDateDisplay(pubDate),
       className: singleId ? students[0].className : cls,
       studentCount: students.length,
@@ -876,8 +1571,11 @@ function msRenderPreviews() {
   const wrap = document.getElementById("msPreviewWrap");
   wrap.innerHTML = "";
   const isAnnual = currentTerm === "ANNUAL";
+  const withSlash = msConfig.marksFormat === "slash";
   const pubDateText = msFormatDateDisplay(document.getElementById("msPublishDate").value);
   const borderCls = "border-" + (msConfig.borderStyle || "stripe");
+  const docTitleText = (msConfig.docTitle || "").trim() || TERM_META[currentTerm].docTitle;
+  const examSubText = (msConfig.examSubtitle || "").trim() || TERM_META[currentTerm].full;
 
   msLoadedStudents.forEach((stu, idx) => {
     const coreRowsHtml = stu.subjects.map((s, i) => {
@@ -885,10 +1583,10 @@ function msRenderPreviews() {
         return `<tr>
           <td>${i + 1}</td>
           <td class="ms-left">${esc(s.subject)}</td>
-          <td>${s.t1Marks === null ? "Pending" : s.t1Marks}</td>
-          <td>${s.t2Marks === null ? "Pending" : s.t2Marks}</td>
-          <td>${s.t3Marks === null ? "Pending" : s.t3Marks}</td>
-          <td><strong>${s.marks === null ? "Pending" : s.marks}</strong></td>
+          <td>${fmtMark(s.t1Marks, s.t1Full, s.t1Missing, withSlash)}</td>
+          <td>${fmtMark(s.t2Marks, s.t2Full, s.t2Missing, withSlash)}</td>
+          <td>${fmtMark(s.t3Marks, s.t3Full, s.t3Missing, withSlash)}</td>
+          <td><strong>${fmtMark(s.marks, s.fullMarks, false, withSlash)}</strong></td>
           <td><strong>${esc(s.grade)}</strong></td>
         </tr>`;
       }
@@ -896,10 +1594,33 @@ function msRenderPreviews() {
         <td>${i + 1}</td>
         <td class="ms-left">${esc(s.subject)}</td>
         <td>${s.fullMarks}</td>
-        <td><strong>${s.marks === null ? "Pending" : s.marks}</strong></td>
+        <td><strong>${fmtMark(s.marks, s.fullMarks, s.isMissing, withSlash)}</strong></td>
         <td><strong>${esc(s.grade)}</strong></td>
       </tr>`;
     }).join("");
+
+    let totalRowHtml = "";
+    if (msConfig.showTotalRow) {
+      if (isAnnual) {
+        totalRowHtml = `<tr class="ms-total-row">
+          <td></td>
+          <td class="ms-left">${esc(msConfig.lblTotalRow || "TOTAL MARKS")}</td>
+          <td>${withSlash ? stu.t1Total + "/" + stu.t1FullTotal : stu.t1Total}</td>
+          <td>${withSlash ? stu.t2Total + "/" + stu.t2FullTotal : stu.t2Total}</td>
+          <td>${withSlash ? stu.t3Total + "/" + stu.t3FullTotal : stu.t3Total}</td>
+          <td>${withSlash ? stu.total + "/" + stu.fullMarks : stu.total}</td>
+          <td>${esc(stu.grade)}</td>
+        </tr>`;
+      } else {
+        totalRowHtml = `<tr class="ms-total-row">
+          <td></td>
+          <td class="ms-left">${esc(msConfig.lblTotalRow || "TOTAL MARKS")}</td>
+          <td>${stu.fullMarks}</td>
+          <td>${withSlash ? stu.total + "/" + stu.fullMarks : stu.total}</td>
+          <td>${esc(stu.grade)}</td>
+        </tr>`;
+      }
+    }
 
     let optSectionHtml = "";
     if (stu.optionalSubjects && stu.optionalSubjects.length) {
@@ -907,30 +1628,32 @@ function msRenderPreviews() {
         if (isAnnual) {
           return `<tr>
             <td class="ms-left">${esc(s.subject)}</td>
-            <td>${s.t1Full > 0 ? (s.t1Marks === null ? "-" : s.t1Marks + "/" + s.t1Full) : "—"}</td>
-            <td>${s.t2Full > 0 ? (s.t2Marks === null ? "-" : s.t2Marks + "/" + s.t2Full) : "—"}</td>
-            <td>${s.t3Full > 0 ? (s.t3Marks === null ? "-" : s.t3Marks + "/" + s.t3Full) : "—"}</td>
-            <td><strong>${s.marks === null ? "-" : s.marks + "/" + s.fullMarks}</strong></td>
+            <td>${s.t1Full > 0 ? fmtMark(s.t1Marks, s.t1Full, s.t1Missing, withSlash) : "—"}</td>
+            <td>${s.t2Full > 0 ? fmtMark(s.t2Marks, s.t2Full, s.t2Missing, withSlash) : "—"}</td>
+            <td>${s.t3Full > 0 ? fmtMark(s.t3Marks, s.t3Full, s.t3Missing, withSlash) : "—"}</td>
+            <td><strong>${fmtMark(s.marks, s.fullMarks, false, withSlash)}</strong></td>
             <td>${esc(s.grade)}</td>
           </tr>`;
         }
         return `<tr>
           <td class="ms-left">${esc(s.subject)}</td>
           <td>${s.fullMarks}</td>
-          <td><strong>${s.marks === null ? "-" : s.marks}</strong></td>
+          <td><strong>${fmtMark(s.marks, s.fullMarks, s.isMissing, withSlash)}</strong></td>
           <td>${esc(s.grade)}</td>
         </tr>`;
       }).join("");
 
       optSectionHtml = `
-        <div class="ms-opt-heading">Optional / Extra Subjects (Not included in Core Total, Percentage or Rank)</div>
-        <table class="ms-table">
-          <thead>${isAnnual
-            ? "<tr><th>Subject</th><th>1st Term</th><th>2nd Term</th><th>3rd Term</th><th>Total</th><th>Grade</th></tr>"
-            : "<tr><th>Subject</th><th>Full Marks</th><th>Obtained Marks</th><th>Grade</th></tr>"
-          }</thead>
-          <tbody>${optRows}</tbody>
-        </table>
+        <div class="ms-opt-wrap">
+          <div class="ms-opt-heading">${esc(msConfig.lblOptHead)}</div>
+          <table class="ms-table ms-opt-table">
+            <thead>${isAnnual
+              ? `<tr><th>Subject</th><th>${esc(msConfig.lblT1.split("(")[0].trim())}</th><th>${esc(msConfig.lblT2.split("(")[0].trim())}</th><th>${esc(msConfig.lblT3.split("(")[0].trim())}</th><th>Total</th><th>${esc(msConfig.lblGrade)}</th></tr>`
+              : `<tr><th>Subject</th><th>Full Marks</th><th>Obtained</th><th>${esc(msConfig.lblGrade)}</th></tr>`
+            }</thead>
+            <tbody>${optRows}</tbody>
+          </table>
+        </div>
       `;
     }
 
@@ -954,7 +1677,27 @@ function msRenderPreviews() {
     ` : "";
 
     const qrId = "ms-qr-" + idx;
-    const clsLabel = stu.className === "LKG" || stu.className === "UKG" ? stu.className : "Class " + stu.className;
+    const schoolTitleHtml = msConfig.titleMode === "curved"
+      ? msRenderCurvedTitleSvg(msConfig.schoolName, idx)
+      : `<div class="ms-school-name">${msSplitSchoolName(msConfig.schoolName)}</div>`;
+
+    const pubDateHtml = msConfig.showPubDate
+      ? `<div>Publish Date:<br><span style="font-weight:400">${esc(pubDateText)}</span></div>`
+      : `<div></div>`;
+
+    const leftSigHtml = msConfig.showLeftSig ? `
+      <div class="ms-sig-box">
+        <div class="ms-sig-img-wrap">${msLeftSigUrl ? `<img src="${msLeftSigUrl}" class="ms-sig-img" alt="Left Signature">` : ""}</div>
+        <div class="ms-sig-line"></div>
+        <div>${esc(msConfig.leftSig)}</div>
+      </div>` : `<div></div>`;
+
+    const rightSigHtml = msConfig.showRightSig ? `
+      <div class="ms-sig-box">
+        <div class="ms-sig-img-wrap">${msRightSigUrl ? `<img src="${msRightSigUrl}" class="ms-sig-img" alt="Right Signature">` : ""}</div>
+        <div class="ms-sig-line"></div>
+        <div>${esc(msConfig.rightSig)}</div>
+      </div>` : `<div></div>`;
 
     wrap.insertAdjacentHTML("beforeend", `
       <div class="ms-a4-page">
@@ -965,21 +1708,21 @@ function msRenderPreviews() {
               <div class="ms-content">
                 <div class="ms-header">
                   <img src="${msLogoUrl}" alt="School Logo" class="ms-header-logo" crossorigin="anonymous">
-                  <div class="ms-school-name">${msSplitSchoolName(msConfig.schoolName)}</div>
+                  ${schoolTitleHtml}
                   <div class="ms-school-sub">${esc(msConfig.address)}</div>
                   <div class="ms-school-sub">${esc(msConfig.diseReg)}</div>
                   <div class="ms-school-sub">${esc(msConfig.mobile)}</div>
                 </div>
 
                 <div class="ms-top-row">
-                  ${msConfig.showQR ? `<div id="${qrId}" class="ms-qr-box"></div>` : `<div style="width:88px"></div>`}
+                  ${msConfig.showQR ? `<div id="${qrId}" class="ms-qr-box"></div>` : `<div style="width:var(--ms-box-size)"></div>`}
                   <div class="ms-title-block">
-                    <div class="ms-doc-title">${isAnnual ? "ANNUAL MARKSHEET" : "MARKSHEET"}</div>
-                    <div class="ms-exam-subtitle">${esc(TERM_META[currentTerm].full)}</div>
+                    <div class="ms-doc-title">${esc(docTitleText)}</div>
+                    <div class="ms-exam-subtitle">${esc(examSubText)}</div>
                   </div>
                   <div class="ms-grade-box">
                     <div class="g-big">${esc(stu.grade)}</div>
-                    <div class="g-lbl">${esc(stu.status === "Passed" ? "PASSED" : stu.status)}</div>
+                    <div class="g-lbl">${esc(stu.status === "Passed" ? "PASSED" : "FAILED")}</div>
                   </div>
                 </div>
 
@@ -989,33 +1732,33 @@ function msRenderPreviews() {
                     <td width="36%"><span class="lbl">Student ID:</span><span class="val">${esc(stu.studentId)}</span></td>
                   </tr>
                   <tr>
-                    <td><span class="lbl">Class:</span><span class="val">${esc(clsLabel)}</span> &nbsp;|&nbsp; <span class="lbl">Roll No:</span><span class="val">${stu.roll}</span></td>
+                    <td><span class="lbl">Class:</span><span class="val">${esc(stu.className)}</span> &nbsp;|&nbsp; <span class="lbl">Roll No:</span><span class="val">${stu.roll}</span></td>
                     <td><span class="lbl">Class Rank:</span><span class="val">${esc(stu.rank)}</span></td>
                   </tr>
                 </table>
 
-                <table class="ms-table">
+                <table class="ms-table ms-main-table">
                   <thead>${isAnnual
-                    ? "<tr><th style='width:6%'>SL</th><th style='width:34%'>CORE SUBJECT</th><th style='width:12%'>1ST (50)</th><th style='width:12%'>2ND (50)</th><th style='width:13%'>3RD (100)</th><th style='width:13%'>ANNUAL (200)</th><th style='width:10%'>GRADE</th></tr>"
-                    : "<tr><th style='width:8%'>SL</th><th style='width:46%'>CORE SUBJECT</th><th style='width:15%'>FULL MARKS</th><th style='width:18%'>OBTAINED</th><th style='width:13%'>GRADE</th></tr>"
+                    ? `<tr><th style='width:6%'>SL</th><th style='width:34%'>${esc(msConfig.lblSubject)}</th><th style='width:12%'>${esc(msConfig.lblT1)}</th><th style='width:12%'>${esc(msConfig.lblT2)}</th><th style='width:13%'>${esc(msConfig.lblT3)}</th><th style='width:13%'>${esc(msConfig.lblAnnual)}</th><th style='width:10%'>${esc(msConfig.lblGrade)}</th></tr>`
+                    : `<tr><th style='width:8%'>SL</th><th style='width:46%'>${esc(msConfig.lblSubject)}</th><th style='width:15%'>FULL MARKS</th><th style='width:18%'>OBTAINED</th><th style='width:13%'>${esc(msConfig.lblGrade)}</th></tr>`
                   }</thead>
-                  <tbody>${coreRowsHtml}</tbody>
+                  <tbody>${coreRowsHtml}${totalRowHtml}</tbody>
                 </table>
 
                 ${optSectionHtml}
 
                 <div class="ms-summary-grid">
-                  <div class="ms-sum-cell"><div class="sl">Total Obtained (Core)</div><div class="sv">${stu.total === "" ? "Pending" : stu.total + " / " + stu.fullMarks}</div></div>
-                  <div class="ms-sum-cell"><div class="sl">Percentage</div><div class="sv">${stu.percentage === "" ? "Pending" : stu.percentage + "%"}</div></div>
+                  <div class="ms-sum-cell"><div class="sl">Total Obtained (Main)</div><div class="sv">${stu.total} / ${stu.fullMarks}</div></div>
+                  <div class="ms-sum-cell"><div class="sl">Percentage</div><div class="sv">${stu.percentage}%</div></div>
                   <div class="ms-sum-cell"><div class="sl">Overall Grade &amp; Performance</div><div class="sv">${esc(stu.grade)} (${esc(msPerformanceLabel(stu.grade))})</div></div>
                 </div>
 
                 ${scaleHtml}
 
                 <div class="ms-footer">
-                  <div>Publish Date:<br><span style="font-weight:400">${esc(pubDateText)}</span></div>
-                  <div class="ms-sig-box"><div class="ms-sig-line"></div>${esc(msConfig.leftSig)}</div>
-                  <div class="ms-sig-box"><div class="ms-sig-line"></div>${esc(msConfig.rightSig)}</div>
+                  ${pubDateHtml}
+                  ${leftSigHtml}
+                  ${rightSigHtml}
                 </div>
               </div>
             </div>
@@ -1025,9 +1768,10 @@ function msRenderPreviews() {
     `);
 
     if (msConfig.showQR && typeof QRCode !== "undefined") {
-      const qrText = `${msConfig.schoolName}\n${TERM_META[currentTerm].full}\nID: ${stu.studentId} | Name: ${stu.name}\nClass: ${stu.className} | Roll: ${stu.roll}\nTotal: ${stu.total}/${stu.fullMarks} (${stu.percentage}%)\nGrade: ${stu.grade} | Rank: ${stu.rank}`;
+      const qrSize = Math.max(58, (Number(msConfig.boxSize) || 86) - 10);
+      const qrText = `${msConfig.schoolName}\n${examSubText}\nID: ${stu.studentId} | Name: ${stu.name}\nClass: ${stu.className} | Roll: ${stu.roll}\nTotal: ${stu.total}/${stu.fullMarks} (${stu.percentage}%)\nGrade: ${stu.grade} | Rank: ${stu.rank}`;
       new QRCode(document.getElementById(qrId), {
-        text: qrText, width: 78, height: 78,
+        text: qrText, width: qrSize, height: qrSize,
         colorDark: "#000000", colorLight: "#ffffff",
         correctLevel: QRCode.CorrectLevel.L
       });
@@ -1037,6 +1781,7 @@ function msRenderPreviews() {
 
 function msPrintAll() {
   if (!msLoadedStudents.length) return;
+  document.body.classList.remove("print-magazine");
   window.print();
 }
 
@@ -1192,7 +1937,7 @@ async function deleteStudentUI(sid, name) {
 }
 
 // ============================================================
-// 7. SUBJECTS MANAGEMENT (CORE / OPTIONAL + GROUPS)
+// 7. SUBJECTS MANAGEMENT (MAIN / OPTIONAL + GROUPS)
 // ============================================================
 
 async function loadSubjectList() {
@@ -1221,7 +1966,7 @@ function renderSubjectList() {
     <tr>
       <td>${esc(s.className)}</td>
       <td class="left">${esc(s.subject)}</td>
-      <td><span class="badge ${s.subjectType === "Core" ? "badge-core" : "badge-opt"}">${s.subjectType}</span></td>
+      <td><span class="badge ${s.subjectType === "Core" ? "badge-core" : "badge-opt"}">${s.subjectType === "Core" ? "Main" : "Optional"}</span></td>
       <td>${esc(s.subjectGroup)}</td>
       <td>${s.t1FullMarks || "—"} / ${s.t2FullMarks || "—"} / ${s.t3FullMarks || "—"} (${s.annualFullMarks})</td>
       <td>${s.displayOrder}</td>

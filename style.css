@@ -66,26 +66,26 @@ body { margin: 0; font-family: Arial, sans-serif; background: #f4f6f8; color: #2
 .logout-btn { width: 100%; background: #ef4444; color: #fff; border: 0; border-radius: 8px; padding: 9px; font-weight: 700; cursor: pointer; }
 .logout-btn:hover { background: #dc2626; }
 
-/* Main Area */
+/* Main Area — V3 Mobile-Safe Topbar (Fixes Title Overflow!) */
 .main { margin-left: 265px; width: calc(100% - 265px); min-height: 100vh; }
 .topbar {
-  height: 64px; background: #fff; border-bottom: 1px solid #e5e7eb;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 20px; position: sticky; top: 0; z-index: 500; gap: 12px;
+  min-height: 64px; height: auto; background: #fff; border-bottom: 1px solid #e5e7eb;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 10px 18px; position: sticky; top: 0; z-index: 500; gap: 10px;
 }
-.topbar-left { display: flex; align-items: center; gap: 10px; }
-.menu-button { display: none; border: 0; background: none; font-size: 25px; cursor: pointer; }
-.page-title { font-size: 18px; font-weight: 700; color: #172554; }
+.topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.menu-button { display: none; border: 0; background: none; font-size: 24px; cursor: pointer; padding: 2px 6px; flex-shrink: 0; }
+.page-title { font-size: 17px; font-weight: 700; color: #172554; line-height: 1.25; word-break: break-word; }
 .term-pill {
   background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;
-  padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; flex-shrink: 0;
 }
 .term-pill.annual { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
 
-.page { display: none; padding: 20px; max-width: 1400px; margin: auto; }
+.page { display: none; padding: 18px; max-width: 1400px; margin: auto; }
 .page.active { display: block; }
-.card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 10px #00000012; margin-bottom: 18px; }
-.card-title { font-size: 18px; font-weight: 700; margin-bottom: 14px; color: #111827; }
+.card { background: #fff; border-radius: 12px; padding: 18px; box-shadow: 0 2px 10px #00000012; margin-bottom: 18px; }
+.card-title { font-size: 18px; font-weight: 700; margin-bottom: 12px; color: #111827; }
 .muted { color: #6b7280; font-size: 13px; margin-top: 0; }
 .eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: #2563eb; text-transform: uppercase; }
 
@@ -95,13 +95,13 @@ body { margin: 0; font-family: Arial, sans-serif; background: #f4f6f8; color: #2
 .two { grid-template-columns: 1fr 1fr; }
 .three { grid-template-columns: repeat(3, 1fr); }
 .stat { padding: 16px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fafbfc; }
-.stat .n { font-size: 26px; font-weight: 800; color: #172554; }
+.stat .n { font-size: 25px; font-weight: 800; color: #172554; }
 .stat .l { font-size: 12px; color: #6b7280; margin-top: 4px; }
 
 /* Forms & Buttons */
-label { display: block; margin: 10px 0 5px; font-weight: 700; font-size: 13px; color: #374151; }
+label { display: block; margin: 8px 0 4px; font-weight: 700; font-size: 12.5px; color: #374151; }
 select, input, textarea {
-  width: 100%; padding: 10px 11px; font-size: 14px; border: 1px solid #cbd5e1;
+  width: 100%; padding: 9px 10px; font-size: 13.5px; border: 1px solid #cbd5e1;
   border-radius: 8px; background: #fff;
 }
 select:focus, input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px #2563eb25; }
@@ -117,10 +117,11 @@ button.primary, button.secondary, button.danger, button.success-btn {
 .danger:hover { background: #b91c1c; }
 .success-btn { background: #059669; color: #fff; }
 .success-btn:hover { background: #047857; }
+.success-btn:disabled { background: #6ee7b7; cursor: not-allowed; }
 .btn-sm { padding: 6px 10px !important; font-size: 12px !important; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .required { color: #dc2626; }
-.divider { height: 1px; background: #e5e7eb; margin: 16px 0; }
+.divider { height: 1px; background: #e5e7eb; margin: 14px 0; }
 
 /* Marks Entry Rows */
 .student-row {
@@ -135,7 +136,7 @@ button.primary, button.secondary, button.danger, button.success-btn {
 /* Tables */
 .toolbar { display: grid; grid-template-columns: 180px 1fr auto; gap: 10px; margin-bottom: 14px; }
 .table-wrapper { width: 100%; overflow: auto; border: 1px solid #e5e7eb; border-radius: 8px; }
-.result-table { width: 100%; min-width: 780px; border-collapse: collapse; font-size: 13px; }
+.result-table { width: 100%; min-width: 740px; border-collapse: collapse; font-size: 13px; }
 .result-table th { background: #172554; color: #fff; padding: 9px 8px; white-space: nowrap; position: sticky; top: 0; }
 .result-table td { padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: center; white-space: nowrap; }
 .result-table tbody tr:hover { background: #f1f5f9; }
@@ -147,7 +148,6 @@ button.primary, button.secondary, button.danger, button.success-btn {
 .badge-opt { background: #fef3c7; color: #92400e; }
 .badge-pass { background: #dcfce7; color: #166534; }
 .badge-fail { background: #fee2e2; color: #991b1b; }
-.badge-pending { background: #fef3c7; color: #92400e; }
 .badge-admin { background: #ede9fe; color: #5b21b6; }
 .badge-teacher { background: #e0f2fe; color: #075985; }
 
@@ -161,12 +161,7 @@ button.primary, button.secondary, button.danger, button.success-btn {
   padding: 12px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 14px;
 }
 
-/* Marksheet Hero & Preview */
-.marksheet-hero { display: flex; align-items: center; gap: 16px; }
-.marksheet-hero-logo img { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #e5e7eb; }
-.bulk-note { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.7; margin-top: 12px; }
-
-/* Modals */
+/* Modals & Drawer */
 .modal {
   display: none; position: fixed; inset: 0; background: #00000080; z-index: 2000;
   align-items: center; justify-content: center; padding: 15px;
@@ -182,7 +177,6 @@ button.primary, button.secondary, button.danger, button.success-btn {
 }
 .close { border: 0; background: none; font-size: 24px; cursor: pointer; color: #6b7280; }
 
-/* Student Detail Drawer */
 .detail { display: none; margin-top: 16px; border: 1px solid #dbeafe; border-radius: 10px; overflow: hidden; }
 .detail.show { display: block; }
 .detail-head { background: #eff6ff; padding: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
@@ -190,21 +184,95 @@ button.primary, button.secondary, button.danger, button.success-btn {
 .overlay { display: none; position: fixed; inset: 0; background: #0006; z-index: 900; }
 .overlay.show { display: block; }
 
+/* School-Wide Rank List Class Checkboxes */
+.class-check-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.class-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+  border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc;
+  font-size: 12.5px; font-weight: 700; cursor: pointer; user-select: none; margin: 0;
+}
+.class-chip input { width: auto; margin: 0; cursor: pointer; }
+.class-chip.checked { background: #dbeafe; border-color: #2563eb; color: #1e3a8a; }
+
 @media (max-width: 900px) {
   .sidebar { transform: translateX(-100%); }
   .sidebar.open { transform: translateX(0); }
   .main { margin-left: 0; width: 100%; }
   .menu-button { display: inline-block; }
+  .page-title { font-size: 15px; }
+  .term-pill { font-size: 11px; padding: 4px 10px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two, .three, .toolbar { grid-template-columns: 1fr; }
 }
 
-/* ==================== A4 MARKSHEET PRO STUDIO ==================== */
+/* ==================== V3 STUDIO CONTROLS ==================== */
+.studio-tabs {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+  border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;
+}
+.studio-tab {
+  border: 1px solid #cbd5e1; background: #fff; color: #334155;
+  padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.studio-tab.active { background: #172554; color: #fff; border-color: #172554; }
+.studio-tab-body { display: none; }
+.studio-tab-body.active { display: block; }
+
+.swatch-btn {
+  width: 28px; height: 28px; border-radius: 6px; border: 1.5px solid #94a3b8;
+  cursor: pointer; padding: 0; flex-shrink: 0;
+}
+.swatch-btn:hover { transform: scale(1.08); border-color: #1d4ed8; }
+
+.sig-cfg-card {
+  background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px;
+}
+.chk-inline {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; font-weight: 700; font-size: 13px;
+}
+.chk-inline input { width: auto; margin: 0; }
+
+.layout-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.layout-box {
+  background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px;
+}
+.layout-box strong { display: block; font-size: 12.5px; color: #172554; margin-bottom: 4px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+.layout-box label { font-size: 11.5px; margin: 5px 0 2px; }
+.layout-box input[type="range"] { padding: 0; height: 18px; }
+@media (max-width: 900px) { .layout-grid { grid-template-columns: 1fr; } }
+
+/* ==================== A4 MARKSHEET PRO STUDIO (V3) ==================== */
 :root {
-  --ms-school-font: 28px;
-  --ms-table-font: 13px;
-  --ms-wm-opacity: 0.12;
+  --ms-bg-color: #ffffff;
+  --ms-school-color: #111827;
   --ms-title-color: #1d4ed8;
+  --ms-school-font: 27px;
+  --ms-title-spacing: 0.5px;
+  --ms-title-y: 0px;
+  --ms-logo-size: 62px;
+  --ms-wm-opacity: 0.12;
+  --ms-page-pad: 7mm;
+  --ms-top-y: 0px;
+  --ms-box-size: 86px;
+  --ms-info-y: 0px;
+  --ms-info-w: 100%;
+  --ms-info-pad: 6px;
+  --ms-info-font: 13.5px;
+  --ms-main-y: 0px;
+  --ms-main-w: 100%;
+  --ms-main-pad: 5px;
+  --ms-table-font: 13px;
+  --ms-opt-y: 0px;
+  --ms-opt-w: 100%;
+  --ms-opt-pad: 4px;
+  --ms-opt-font: 12px;
+  --ms-sum-y: 0px;
+  --ms-sum-w: 100%;
+  --ms-sum-font: 13.5px;
+  --ms-scale-font: 9.5px;
+  --ms-foot-y: 0px;
+  --ms-foot-font: 13px;
+  --ms-sig-height: 42px;
 }
 
 .ms-designer {
@@ -216,7 +284,7 @@ button.primary, button.secondary, button.danger, button.success-btn {
 }
 
 .ms-preview-bg {
-  background: #d1d5db;
+  background: #cbd5e1;
   border-radius: 12px;
   padding: 20px 10px;
   overflow-x: auto;
@@ -276,13 +344,13 @@ button.primary, button.secondary, button.danger, button.success-btn {
   border: 2px solid #222222;
   width: 100%;
   height: 100%;
-  padding: 6mm 8mm;
+  padding: var(--ms-page-pad) calc(var(--ms-page-pad) + 1mm);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   position: relative;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--ms-bg-color);
 }
 
 .ms-watermark {
@@ -296,8 +364,8 @@ button.primary, button.secondary, button.danger, button.success-btn {
   pointer-events: none;
 }
 .ms-watermark img {
-  width: 135mm;
-  height: 135mm;
+  width: 132mm;
+  height: 132mm;
   object-fit: contain;
 }
 
@@ -311,28 +379,40 @@ button.primary, button.secondary, button.danger, button.success-btn {
 
 .ms-header {
   text-align: center;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 .ms-header-logo {
-  width: 64px;
-  height: 64px;
+  width: var(--ms-logo-size);
+  height: var(--ms-logo-size);
   object-fit: contain;
   border-radius: 50%;
   background: #fff;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 .ms-school-name {
   font-size: var(--ms-school-font);
   font-weight: 700;
-  color: #111827;
-  line-height: 1.18;
-  letter-spacing: 0.4px;
-  margin-bottom: 4px;
+  color: var(--ms-school-color);
+  line-height: 1.15;
+  letter-spacing: var(--ms-title-spacing);
+  margin-top: var(--ms-title-y);
+  margin-bottom: 3px;
+}
+.ms-curved-svg-wrap {
+  width: 100%;
+  margin-top: var(--ms-title-y);
+  line-height: 0;
+  overflow: visible;
+}
+.ms-curved-svg-wrap svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
 }
 .ms-school-sub {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.32;
   color: #1f2937;
 }
 
@@ -340,12 +420,12 @@ button.primary, button.secondary, button.danger, button.success-btn {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin: 6px 4px 8px;
+  margin: calc(6px + var(--ms-top-y)) 4px 6px;
   gap: 10px;
 }
 .ms-qr-box {
-  width: 88px;
-  height: 88px;
+  width: var(--ms-box-size);
+  height: var(--ms-box-size);
   background: #fff;
   border: 1px solid #cbd5e1;
   padding: 4px;
@@ -354,34 +434,40 @@ button.primary, button.secondary, button.danger, button.success-btn {
   justify-content: center;
   flex-shrink: 0;
 }
+.ms-qr-box img, .ms-qr-box canvas {
+  max-width: 100% !important;
+  max-height: 100% !important;
+}
 .ms-title-block {
   flex: 1;
   text-align: center;
 }
 .ms-doc-title {
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 700;
   color: var(--ms-title-color);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .ms-exam-subtitle {
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 700;
   color: #111827;
   margin-top: 2px;
 }
 .ms-grade-box {
-  width: 88px;
-  height: 88px;
+  width: var(--ms-box-size);
+  height: var(--ms-box-size);
   border: 2px solid #111827;
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.88);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
   flex-shrink: 0;
+  padding: 4px;
+  overflow: hidden;
 }
 .ms-grade-box .g-big {
   font-size: 26px;
@@ -394,24 +480,23 @@ button.primary, button.secondary, button.danger, button.success-btn {
   font-weight: 700;
   text-transform: uppercase;
   margin-top: 4px;
+  letter-spacing: 0.04em;
 }
 
 .ms-table {
-  width: 100%;
   border-collapse: collapse;
   background: rgba(255, 255, 255, 0.78);
-  margin-top: 6px;
+  margin-left: auto;
+  margin-right: auto;
 }
 .ms-table th, .ms-table td {
   border: 1px solid #000000;
-  padding: 5px 7px;
-  font-size: var(--ms-table-font);
-  line-height: 1.25;
+  line-height: 1.24;
   text-align: center;
   vertical-align: middle;
 }
 .ms-table th {
-  background: #f1f5f9;
+  background: rgba(241, 245, 249, 0.92);
   font-weight: 700;
 }
 .ms-table td.ms-left {
@@ -419,77 +504,194 @@ button.primary, button.secondary, button.danger, button.success-btn {
   padding-left: 10px;
   font-weight: 700;
 }
+
+/* Per-Table Custom Sizing */
+.ms-info-table {
+  width: var(--ms-info-w);
+  margin-top: calc(5px + var(--ms-info-y));
+}
 .ms-info-table td {
   text-align: left;
-  padding: 6px 9px;
-  font-size: 13.5px;
+  padding: var(--ms-info-pad) 9px;
+  font-size: var(--ms-info-font);
 }
-.ms-info-table .lbl {
-  font-style: italic;
-  font-weight: 400;
-  margin-right: 5px;
+.ms-info-table .lbl { font-style: italic; font-weight: 400; margin-right: 5px; }
+.ms-info-table .val { font-weight: 700; text-transform: uppercase; }
+
+.ms-main-table {
+  width: var(--ms-main-w);
+  margin-top: calc(6px + var(--ms-main-y));
 }
-.ms-info-table .val {
+.ms-main-table th, .ms-main-table td {
+  padding: var(--ms-main-pad) 6px;
+  font-size: var(--ms-table-font);
+}
+.ms-main-table tr.ms-total-row td {
+  background: rgba(241, 245, 249, 0.95);
   font-weight: 700;
-  text-transform: uppercase;
+  border-top: 2px solid #000;
 }
 
+.ms-opt-wrap {
+  width: var(--ms-opt-w);
+  margin: calc(7px + var(--ms-opt-y)) auto 0;
+}
 .ms-opt-heading {
-  margin-top: 8px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: #374151;
+  margin-bottom: 3px;
+}
+.ms-opt-table { width: 100%; }
+.ms-opt-table th, .ms-opt-table td {
+  padding: var(--ms-opt-pad) 6px;
+  font-size: var(--ms-opt-font);
 }
 
 .ms-summary-grid {
+  width: var(--ms-sum-w);
+  margin: calc(8px + var(--ms-sum-y)) auto 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   border: 1px solid #000;
-  margin-top: 8px;
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.88);
 }
 .ms-sum-cell {
   border-right: 1px solid #000;
-  border-bottom: 1px solid #000;
   padding: 5px 8px;
   text-align: center;
-  font-size: 12.5px;
 }
-.ms-sum-cell:nth-child(3n) { border-right: 0; }
-.ms-sum-cell:nth-last-child(-n+3) { border-bottom: 0; }
-.ms-sum-cell .sl { font-size: 10px; text-transform: uppercase; color: #374151; }
-.ms-sum-cell .sv { font-size: 14px; font-weight: 700; color: #000; margin-top: 2px; }
+.ms-sum-cell:last-child { border-right: 0; }
+.ms-sum-cell .sl { font-size: 9.5px; text-transform: uppercase; color: #374151; }
+.ms-sum-cell .sv { font-size: var(--ms-sum-font); font-weight: 700; color: #000; margin-top: 2px; }
 
 .ms-scale-table {
-  margin-top: 8px;
+  width: var(--ms-sum-w);
+  margin-top: 7px;
 }
 .ms-scale-table td {
-  font-size: 9.5px;
+  font-size: var(--ms-scale-font);
   padding: 3px 4px;
 }
 
 .ms-footer {
   margin-top: auto;
-  padding-top: 16px;
+  padding-top: 12px;
+  transform: translateY(var(--ms-foot-y));
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  font-size: 13px;
+  font-size: var(--ms-foot-font);
   font-weight: 700;
+  gap: 12px;
 }
 .ms-sig-box {
   text-align: center;
-  min-width: 170px;
+  min-width: 165px;
+}
+.ms-sig-img-wrap {
+  height: var(--ms-sig-height);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin-bottom: 3px;
+}
+.ms-sig-img {
+  max-height: var(--ms-sig-height);
+  max-width: 155px;
+  object-fit: contain;
 }
 .ms-sig-line {
   border-bottom: 1.5px dashed #000;
-  margin-bottom: 5px;
-  height: 22px;
+  margin-bottom: 4px;
 }
 
-/* PRINT STYLES: ONLY THE A4 MARKSHEETS PRINT, EXACTLY 1 PER PAGE */
+/* ==================== MAGAZINE ACADEMIC PERFORMANCE REPORT (FIXED A4) ==================== */
+.mag-page {
+  width: 210mm;
+  height: 297mm;
+  min-height: 297mm;
+  background: #ffffff;
+  padding: 12mm 13mm;
+  box-sizing: border-box;
+  font-family: "Segoe UI", Arial, sans-serif;
+  color: #0f172a;
+  position: relative;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.mag-banner {
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 65%, #1d4ed8 100%);
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.mag-banner img {
+  width: 56px; height: 56px; border-radius: 50%; background: #fff; padding: 3px; object-fit: contain; flex-shrink: 0;
+}
+.mag-banner-text { flex: 1; }
+.mag-eyebrow { font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: #93c5fd; font-weight: 700; }
+.mag-title { font-size: 19px; font-weight: 800; margin: 2px 0; line-height: 1.15; }
+.mag-sub { font-size: 11px; color: #dbeafe; }
+
+.mag-kpi-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px;
+}
+.mag-kpi {
+  border: 1px solid #cbd5e1; border-top: 3px solid #1d4ed8; border-radius: 8px;
+  padding: 10px; background: #f8fafc; text-align: center;
+}
+.mag-kpi.green { border-top-color: #059669; }
+.mag-kpi.amber { border-top-color: #d97706; }
+.mag-kpi.purple { border-top-color: #7c3aed; }
+.mag-kpi .v { font-size: 20px; font-weight: 800; color: #0f172a; }
+.mag-kpi .k { font-size: 10px; color: #475569; text-transform: uppercase; font-weight: 700; margin-top: 3px; }
+
+.mag-section-head {
+  font-size: 13px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; letter-spacing: 0.05em;
+  border-bottom: 2px solid #1e3a8a; padding-bottom: 4px; margin: 10px 0 8px;
+}
+.mag-chart-row {
+  display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; margin-bottom: 10px;
+}
+.mag-chart-card {
+  border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; background: #ffffff;
+}
+.mag-chart-card h4 { margin: 0 0 6px; font-size: 11.5px; color: #1e293b; text-transform: uppercase; }
+.mag-chart-box { position: relative; height: 175px; width: 100%; }
+
+.mag-table {
+  width: 100%; border-collapse: collapse; font-size: 10.5px; margin-bottom: 8px;
+}
+.mag-table th {
+  background: #1e3a8a; color: #fff; padding: 5px 6px; text-align: center; font-weight: 700;
+}
+.mag-table td {
+  border-bottom: 1px solid #e2e8f0; padding: 4.5px 6px; text-align: center;
+}
+.mag-table td.tl { text-align: left; font-weight: 600; }
+.mag-table tr:nth-child(even) td { background: #f8fafc; }
+
+.mag-callout {
+  background: #eff6ff; border-left: 4px solid #1d4ed8; padding: 9px 12px;
+  border-radius: 0 8px 8px 0; font-size: 11px; line-height: 1.45; margin-top: 6px;
+}
+.mag-callout.warn { background: #fffbeb; border-left-color: #d97706; }
+.mag-page-footer {
+  margin-top: auto; padding-top: 8px; border-top: 1px solid #cbd5e1;
+  display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; color: #475569;
+}
+
+/* ==================== PRINT RULES (MARKSHEETS, MAGAZINE PDF & SCHOOL RANK) ==================== */
 @media print {
   html, body {
     background: #ffffff !important;
@@ -501,7 +703,7 @@ button.primary, button.secondary, button.danger, button.success-btn {
   .no-print, .sidebar, .topbar, .overlay, .modal {
     display: none !important;
   }
-  .app, .main, .page, #marksheet, .ms-preview-bg, .ms-preview-wrap {
+  .app, .main, .page, .ms-preview-bg, .ms-preview-wrap {
     display: block !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -511,6 +713,34 @@ button.primary, button.secondary, button.danger, button.success-btn {
     box-shadow: none !important;
     border: 0 !important;
     overflow: visible !important;
+  }
+
+  /* Print Magazine Mode */
+  body.print-magazine #marksheet,
+  body.print-magazine #dashboard .card {
+    display: none !important;
+  }
+  body.print-magazine #magPreviewContainer {
+    display: block !important;
+  }
+  .mag-page {
+    box-shadow: none !important;
+    margin: 0 !important;
+    width: 210mm !important;
+    height: 296.5mm !important;
+    min-height: 296.5mm !important;
+    overflow: hidden !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+  .mag-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  /* Print Marksheet Mode */
+  body:not(.print-magazine) #dashboard {
+    display: none !important;
   }
   .ms-a4-page {
     box-shadow: none !important;
@@ -526,6 +756,7 @@ button.primary, button.secondary, button.danger, button.success-btn {
     page-break-after: auto !important;
     break-after: auto !important;
   }
+
   @page {
     size: A4 portrait;
     margin: 0;
